@@ -4,6 +4,7 @@ There is no tracer on this host (issue I2), so a shell script stands in for it.
 These used to os.fork() from the threaded server process; now they use subprocess
 and a thread.
 """
+
 import argparse
 import os
 import socket
@@ -11,9 +12,9 @@ import stat
 import time
 
 import pytest
-
-from qira.legacy import qira_config, qira_program, qira_socat, qira_webserver as ws
 from conftest import LOOP
+from qira.legacy import qira_config, qira_program, qira_socat
+from qira.legacy import qira_webserver as ws
 
 pytestmark = pytest.mark.functional
 
@@ -28,7 +29,7 @@ echo "got $line"
 @pytest.fixture
 def program(trace_dir, tmp_path):
   p = qira_program.Program(LOOP)
-  p.use_plugin = False          # these tests exercise the legacy subprocess/fork path
+  p.use_plugin = False  # these tests exercise the legacy subprocess/fork path
   fake = tmp_path / "qira-fake"
   fake.write_text(FAKE_TRACER % (tmp_path / "argv"))
   fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
@@ -49,7 +50,7 @@ def test_execqira_starts_a_child(program, tmp_path):
     proc = program.execqira(["-qirachild", "0 5 1"], stdio=null.fileno())
   assert proc.wait(timeout=10) == 0
   argv = wait_for(tmp_path / "argv")
-  assert argv[:len(program.defaultargs)] == program.defaultargs
+  assert argv[: len(program.defaultargs)] == program.defaultargs
   assert argv[-4:] == ["0", "5", "1", program.program]
   assert "-qirachild" in argv
 
@@ -66,7 +67,7 @@ def test_forkat_writes_mods_and_starts_tracer(program, loop_trace, tmp_path, mon
   ws.forkat(0, 2, [{"daddr": hex(0x601000), "ddata": "0x41"}])
   argv = wait_for(tmp_path / "argv")
   # trace 0 exists, so the fork is run 1 and starts from clnum 2 of trace 0
-  assert argv[argv.index("-qirachild") + 1:][:3] == ["0", "2", "1"]
+  assert argv[argv.index("-qirachild") + 1 :][:3] == ["0", "2", "1"]
   assert os.path.getsize(loop_trace / "1_mods") > 0
 
 

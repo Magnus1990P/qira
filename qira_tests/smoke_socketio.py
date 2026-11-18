@@ -7,6 +7,7 @@ Connects to the /qira namespace, waits for the state the server pushes on connec
 (maxclnum, arch, pmaps, strace), then asks for registers, memory and instructions at a
 few clnums of one fork and checks that a reply arrives for each. Exits non-zero on failure.
 """
+
 import argparse
 import queue
 import sys
@@ -19,7 +20,9 @@ REPLIES = ("registers", "memory", "instructions")
 
 
 def main():
-  ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  ap = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+  )
   ap.add_argument("--url", default="http://127.0.0.1:3012")
   ap.add_argument("--fork", type=int, default=0)
   ap.add_argument("--timeout", type=float, default=20.0, help="seconds to wait for each reply")
@@ -69,10 +72,21 @@ def main():
     (mem,) = wait_for("memory")
 
     here = [i for i in ins if i.get("depth") is not None]
-    print("clnum %6d: %2d regs, pc %s, %s=%s, %d instructions (%s), %d/32 memory bytes" % (
-      clnum, len(regs), pc, sp_name, sp, len(ins),
-      (here[min(2, len(here) - 1)]["address"] + " " + here[min(2, len(here) - 1)]["instruction"]) if here else "-",
-      len(mem["dat"])))
+    print(
+      "clnum %6d: %2d regs, pc %s, %s=%s, %d instructions (%s), %d/32 memory bytes"
+      % (
+        clnum,
+        len(regs),
+        pc,
+        sp_name,
+        sp,
+        len(ins),
+        (here[min(2, len(here) - 1)]["address"] + " " + here[min(2, len(here) - 1)]["instruction"])
+        if here
+        else "-",
+        len(mem["dat"]),
+      )
+    )
     if not regs or not ins:
       ok = False
 

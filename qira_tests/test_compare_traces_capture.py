@@ -6,28 +6,33 @@ are all present. Documents, as assertions, the differences Task 2 classifies:
 the main-binary instruction sequence is identical, while the plugin currently
 emits no R records, maps fewer modules, and leaves syscall names unresolved.
 """
+
 import os
 import shutil
 import time
 
+import compare_traces as ct
 import pytest
-
+from conftest import LEGACY, LOOP
 from qira.legacy import qira_config, qira_program
 
-import compare_traces as ct
-from conftest import LOOP, LEGACY
-
 qemu = shutil.which("qemu-x86_64") or (
-    (qira_config.TRACER_DIR + "qemu/qemu-x86_64")
-    if os.path.exists(qira_config.TRACER_DIR + "qemu/qemu-x86_64") else None)
+  (qira_config.TRACER_DIR + "qemu/qemu-x86_64")
+  if os.path.exists(qira_config.TRACER_DIR + "qemu/qemu-x86_64")
+  else None
+)
 
 pytestmark = [
-    pytest.mark.functional,
-    pytest.mark.skipif(qemu is None, reason="no qemu-x86_64 (enter the devenv shell)"),
-    pytest.mark.skipif(not os.path.exists(qira_config.QEMU_PLUGIN),
-                       reason="libqira.so not built (run: make -C tracers/qemu-plugin)"),
-    pytest.mark.skipif(not os.path.exists(os.path.join(LEGACY, "0")),
-                       reason="samples/legacy/0 not present (local only)"),
+  pytest.mark.functional,
+  pytest.mark.skipif(qemu is None, reason="no qemu-x86_64 (enter the devenv shell)"),
+  pytest.mark.skipif(
+    not os.path.exists(qira_config.QEMU_PLUGIN),
+    reason="libqira.so not built (run: make -C tracers/qemu-plugin)",
+  ),
+  pytest.mark.skipif(
+    not os.path.exists(os.path.join(LEGACY, "0")),
+    reason="samples/legacy/0 not present (local only)",
+  ),
 ]
 
 

@@ -3,14 +3,13 @@ import struct
 import time
 
 import pytest
-
 from qira.legacy import qira_config, qira_log
 
 TESTS = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(TESTS)
-LOOP = os.path.join(TESTS, "bin", "loop")              # x86-64 ELF
+LOOP = os.path.join(TESTS, "bin", "loop")  # x86-64 ELF
 HELLO_TRACE = os.path.join(TESTS, "bin", "hello_trace")  # i386 change log
-LEGACY = os.path.join(REPO, "samples", "legacy")       # local only, see UPGRADE.md
+LEGACY = os.path.join(REPO, "samples", "legacy")  # local only, see UPGRADE.md
 
 V, W, M, S = qira_log.IS_VALID, qira_log.IS_WRITE, qira_log.IS_MEM, qira_log.IS_START
 REGSIZE = 8  # x86-64: change address of register i is i*8 (arch.X64REGS)
@@ -68,12 +67,14 @@ def loop_trace(trace_dir):
     f.write(struct.pack("i", -1))
   (trace_dir / "0_strace").write_text(
     '0 77 open("%s",O_RDONLY|O_CLOEXEC) = 3\n'
-    '0 77 mmap(NULL,4096,PROT_READ,MAP_PRIVATE,3,0) = 0x10000000\n'
-    '1 77 write(1,0x601000,6) = 6\n'
-    'garbage line\n'
-    '2 77 exit_group(0)\n' % LOOP)
+    "0 77 mmap(NULL,4096,PROT_READ,MAP_PRIVATE,3,0) = 0x10000000\n"
+    "1 77 write(1,0x601000,6) = 6\n"
+    "garbage line\n"
+    "2 77 exit_group(0)\n" % LOOP
+  )
   (trace_dir / "0_base").write_text(
     "0000000000400000-0000000000401000 0 %s\n"
     "0000000020000000-0000000020000100 100 %s\n"
-    "00007ffff7ffa000-00007ffff7ffc000 0 [vdso]\n" % (LOOP, LOOP))
+    "00007ffff7ffa000-00007ffff7ffc000 0 [vdso]\n" % (LOOP, LOOP)
+  )
   return trace_dir

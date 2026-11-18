@@ -6,6 +6,7 @@ connection, so registers, instructions and memory never rendered.
 
 Skipped when Firefox or geckodriver (on PATH in the devenv shell) is missing.
 """
+
 import os
 import shutil
 import socket
@@ -14,7 +15,6 @@ import sys
 import time
 
 import pytest
-
 from conftest import LOOP, REPO, STACK
 
 selenium = pytest.importorskip("selenium")
@@ -40,12 +40,33 @@ def _free_port():
 @pytest.fixture
 def server(loop_trace, tmp_path):
   port = _free_port()
-  env = dict(os.environ, QIRA_TRACE_DIR=str(loop_trace), QIRA_ASM_FILE=str(tmp_path / "qira_asm"),
-             QIRA_STATIC_CACHE_DIR=str(tmp_path / "static_cache"))
+  env = dict(
+    os.environ,
+    QIRA_TRACE_DIR=str(loop_trace),
+    QIRA_ASM_FILE=str(tmp_path / "qira_asm"),
+    QIRA_STATIC_CACHE_DIR=str(tmp_path / "static_cache"),
+  )
   log = open(tmp_path / "server.log", "w")
-  proc = subprocess.Popen([sys.executable, "-m", "qira", "--no-run", "--no-delete-runs", "--host", "127.0.0.1",
-                           "--web-port", str(port), "--socat-port", str(_free_port()), LOOP],
-                          cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
+  proc = subprocess.Popen(
+    [
+      sys.executable,
+      "-m",
+      "qira",
+      "--no-run",
+      "--no-delete-runs",
+      "--host",
+      "127.0.0.1",
+      "--web-port",
+      str(port),
+      "--socat-port",
+      str(_free_port()),
+      LOOP,
+    ],
+    cwd=REPO,
+    env=env,
+    stdout=log,
+    stderr=subprocess.STDOUT,
+  )
   try:
     end = time.time() + 30
     while True:

@@ -9,6 +9,7 @@ screenshot. Start the server first (same command in the sandbox), e.g.
 Needs Firefox and geckodriver (on PATH in the devenv shell).
 Exit status 1 if the page logged JavaScript errors.
 """
+
 import argparse
 import os
 import shutil
@@ -22,7 +23,15 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.firefox.service import Service
 
-PANES = ["#controls", "#idump", "#regviewer", "#datachanges", "#hexdump", "#strace", "#vtimelinebox"]
+PANES = [
+  "#controls",
+  "#idump",
+  "#regviewer",
+  "#datachanges",
+  "#hexdump",
+  "#strace",
+  "#vtimelinebox",
+]
 
 
 def main():
@@ -31,12 +40,21 @@ def main():
   ap.add_argument("--wait", type=float, default=5.0, help="seconds to let the page load data")
   ap.add_argument("--screenshot", help="save a PNG here")
   ap.add_argument("--size", default="1600x1000")
-  ap.add_argument("--eval", action="append", default=[], metavar="JS",
-                  help="run this JavaScript after loading (as a function body) and print what it returns")
+  ap.add_argument(
+    "--eval",
+    action="append",
+    default=[],
+    metavar="JS",
+    help="run this JavaScript after loading (as a function body) and print what it returns",
+  )
   ap.add_argument("--wait-after", type=float, default=0, help="seconds to wait after each --eval")
   # ida.js always tries the optional IDA plugin bridge on ws://localhost:3003 (legacy behaviour)
-  ap.add_argument("--ignore", action="append", default=["localhost:3003"],
-                  help="JS errors containing this text don't count for the exit status")
+  ap.add_argument(
+    "--ignore",
+    action="append",
+    default=["localhost:3003"],
+    help="JS errors containing this text don't count for the exit status",
+  )
   args = ap.parse_args()
 
   opts = webdriver.FirefoxOptions()
@@ -70,7 +88,9 @@ def main():
         continue
       text = " ".join(found[0].text.split())
       if not text:  # e.g. #controls: input fields only
-        text = " ".join(i.get_attribute("value") or "''" for i in found[0].find_elements(By.TAG_NAME, "input"))
+        text = " ".join(
+          i.get_attribute("value") or "''" for i in found[0].find_elements(By.TAG_NAME, "input")
+        )
       print("%-14s %s" % (sel, (text[:200] + "…") if len(text) > 200 else (text or "(empty)")))
     if args.screenshot:
       driver.save_screenshot(args.screenshot)

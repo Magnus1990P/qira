@@ -28,6 +28,9 @@ dev = [
   "pytest-cov>=7.1.0",                # coverage: uv run pytest --cov
   "python-socketio[client]>=5.12",   # qira_tests/smoke_socketio.py
   "selenium>=4.52.0",                 # qira_tests/test_ui.py, qira_tests/ui_check.py
+  "ruff>=0.8",                        # lint + format (uv run ruff check / format)
+  "mypy>=1.13",                       # type check of src/qira (uv run mypy)
+  "pre-commit>=4",                    # local hooks; wired through devenv git-hooks
 ]
 
 [tool.setuptools]
@@ -67,3 +70,32 @@ addopts = "--strict-markers -ra"
 [tool.coverage.run]
 source = ["qira"]
 branch = true
+
+# Lint + format only the modern code (src/qira and the test tree). The legacy packages
+# (middleware/qira.legacy, static2, web) and the vendored/legacy trees keep their own style
+# and are removed in Task 6, so they are excluded rather than reformatted. The house style is
+# 2-space indent, so the formatter is pinned to indent-width = 2.
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+indent-width = 2
+# force-exclude so pre-commit (which passes explicit file paths) still skips these
+force-exclude = true
+extend-exclude = [
+  "middleware", "static2", "web", "extra", "ida",
+  "tracers", "tests_manual", "tests_auto",
+]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4"]
+ignore = [
+  "E501",    # long lines (mostly strings) are left to the formatter, not failed
+  "UP031",   # keep %-formatting: it is the house style across the codebase
+]
+
+[tool.mypy]
+# src/qira is the clean-break core; the gate starts lenient here and tightens as it grows.
+# The legacy code (qira.legacy) is not type-checked.
+files = ["src/qira"]
+python_version = "3.12"
+ignore_missing_imports = true

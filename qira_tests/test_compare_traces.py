@@ -3,14 +3,13 @@
 Pure logic on synthetic traces built from conftest's LOOP_CHANGES fixture; no
 tracer, subprocess or network.
 """
+
 import struct
 
-import pytest
-
-from qira.legacy import qira_log
-
 import compare_traces as ct
+import pytest
 from conftest import LOOP, LOOP_CHANGES
+from qira.legacy import qira_log
 
 pytestmark = pytest.mark.unit
 
@@ -21,7 +20,7 @@ def _write_trace(d, changes, base_text, strace_text="", env=False, asm=None):
   """Write a numbered trace 0 (log + sidecars) into directory d."""
   d.mkdir(parents=True, exist_ok=True)
   qira_log.write_log(str(d / "0"), changes)
-  with open(d / "0", "r+b") as f:        # parent_id = -1 (top-level run)
+  with open(d / "0", "r+b") as f:  # parent_id = -1 (top-level run)
     f.seek(0x10)
     f.write(struct.pack("i", -1))
   (d / "0_base").write_text(base_text)
@@ -38,12 +37,13 @@ def _write_trace(d, changes, base_text, strace_text="", env=False, asm=None):
 # loading / parsing
 # --------------------------------------------------------------------------
 
+
 def test_load_header_and_type_counts(loop_trace):
   t = ct.load_trace(str(loop_trace), "0")
-  assert t.count == len(LOOP_CHANGES) + 1      # header entry is counted
+  assert t.count == len(LOOP_CHANGES) + 1  # header entry is counted
   assert t.parent_id == -1
   counts = t.type_counts()
-  assert counts["I"] == 4                       # four IS_START records
+  assert counts["I"] == 4  # four IS_START records
   assert counts["R"] == 3 and counts["W"] == 7  # register reads / writes
   assert counts["S"] == 2 and counts["L"] == 0  # memory stores / loads
 
@@ -56,10 +56,10 @@ def test_insns_are_is_start_records(loop_trace):
 
 def test_base_parsing_and_main_module(loop_trace):
   t = ct.load_trace(str(loop_trace), "0")
-  assert len(t.modules) == 3                     # loop x2 segments + [vdso]
-  assert t.main_module().start == 0x400000       # lowest-address module
+  assert len(t.modules) == 3  # loop x2 segments + [vdso]
+  assert t.main_module().start == 0x400000  # lowest-address module
   assert t.module_for(0x400540).name == "loop"
-  assert t.module_for(0x7ffff7ffa000).name == "[vdso]"
+  assert t.module_for(0x7FFFF7FFA000).name == "[vdso]"
   assert t.module_for(0x123) is None
 
 
@@ -73,13 +73,14 @@ def test_strace_parsing_skips_garbage(loop_trace):
 
 def test_sidecar_presence_flags(loop_trace):
   t = ct.load_trace(str(loop_trace), "0")
-  assert t.has_env is False          # loop_trace writes no _env
+  assert t.has_env is False  # loop_trace writes no _env
   assert t.has_asm is False
 
 
 # --------------------------------------------------------------------------
 # normalisation + register reconstruction
 # --------------------------------------------------------------------------
+
 
 def test_main_insn_offsets_are_module_relative(loop_trace):
   t = ct.load_trace(str(loop_trace), "0")
@@ -91,7 +92,7 @@ def test_main_insn_offsets_are_module_relative(loop_trace):
 def test_register_file_tracks_named_registers(loop_trace):
   t = ct.load_trace(str(loop_trace), "0")
   snaps = list(ct.register_file(t.changes, X64))
-  assert len(snaps) == 4                         # one per instruction
+  assert len(snaps) == 4  # one per instruction
   # RSP/RBP/RIP are written in LOOP_CHANGES and should appear in the state
   last_regs = snaps[-1][2]
   assert "RSP" in last_regs and "RIP" in last_regs
@@ -100,6 +101,7 @@ def test_register_file_tracks_named_registers(loop_trace):
 # --------------------------------------------------------------------------
 # comparisons
 # --------------------------------------------------------------------------
+
 
 def test_compare_identical_trace_reports_no_diffs(loop_trace):
   t = ct.load_trace(str(loop_trace), "0")
@@ -121,14 +123,13 @@ def test_cmp_main_insns_detects_changed_pc(loop_trace, tmp_path):
   b = ct.load_trace(str(b_dir), "0")
   head, lines = ct.cmp_main_insns(a, b, 10)
   assert "diffs" in head
-  assert any("#3" in ln for ln in lines)         # fourth main instruction differs
+  assert any("#3" in ln for ln in lines)  # fourth main instruction differs
 
 
 def test_cmp_type_counts_flags_missing_r_records(loop_trace, tmp_path):
   a = ct.load_trace(str(loop_trace), "0")
   # trace B: drop every register-read (R) record
-  changes = [c for c in LOOP_CHANGES
-             if ct.qira_log.flag_to_type(c[3]) != "R"]
+  changes = [c for c in LOOP_CHANGES if ct.qira_log.flag_to_type(c[3]) != "R"]
   base = (loop_trace / "0_base").read_text()
   b = ct.load_trace(str(_write_trace(tmp_path / "b", changes, base)), "0")
   head, _lines = ct.cmp_type_counts(a, b)
@@ -149,8 +150,9 @@ def test_cmp_syscalls_flags_unresolved_names(loop_trace, tmp_path):
   a = ct.load_trace(str(loop_trace), "0")
   base = (loop_trace / "0_base").read_text()
   b_strace = "0 10 syscall_12(0x0) = 0\n1 10 syscall_1(0x1,0x2,0x3) = 6\n"
-  b = ct.load_trace(str(_write_trace(tmp_path / "b", list(LOOP_CHANGES), base,
-                                     strace_text=b_strace)), "0")
+  b = ct.load_trace(
+    str(_write_trace(tmp_path / "b", list(LOOP_CHANGES), base, strace_text=b_strace)), "0"
+  )
   head, lines = ct.cmp_syscalls(a, b, 10)
   assert "unresolved" in head
   assert any("A=0" in ln and "B=2" in ln for ln in lines)

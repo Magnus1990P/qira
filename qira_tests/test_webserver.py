@@ -2,10 +2,12 @@ import argparse
 import time
 
 import pytest
-
-from qira.legacy import qira_program, qira_webserver as ws
-from qira.legacy import qira_webstatic  # registers its routes, as run_server() does before serving
 from conftest import LOOP, RSP, STACK, wait_for_update
+from qira.legacy import (
+  qira_program,
+  qira_webstatic,  # registers its routes, as run_server() does before serving
+)
+from qira.legacy import qira_webserver as ws
 
 pytestmark = pytest.mark.functional
 
@@ -84,7 +86,10 @@ def test_socketio_queries(sio):
   sio.emit("getinstructions", 0, 1, 0, 3, namespace="/qira")
   ins = received(sio, "instructions")[0][0]
   assert [(i["address"], i["instruction"]) for i in ins] == [
-    ("0x400536", "push\trbp"), ("0x400537", "mov\trbp, rsp"), ("0x40053a", "sub\trsp, 0x10")]
+    ("0x400536", "push\trbp"),
+    ("0x400537", "mov\trbp, rsp"),
+    ("0x40053a", "sub\trsp, 0x10"),
+  ]
 
   sio.emit("getclnum", 0, 0, "IWS", 10, namespace="/qira")
   cl = received(sio, "clnum")[0][0]

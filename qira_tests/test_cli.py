@@ -2,9 +2,8 @@ import socket
 import sys
 
 import pytest
-
-from qira.legacy import qira, qira_config, qira_socat, qira_webserver
 from conftest import LOOP
+from qira.legacy import qira, qira_config, qira_socat, qira_webserver
 
 pytestmark = pytest.mark.unit
 
@@ -36,10 +35,15 @@ def test_server_refuses_when_qira_is_running(listener, trace_dir, monkeypatch):
   # this used to be swallowed by a bare except, and a second server was started
   for name in ("HOST", "WEB_PORT", "SOCAT_PORT", "FORK_PORT", "USE_PIN"):
     monkeypatch.setattr(qira_config, name, getattr(qira_config, name))  # main() sets them
-  monkeypatch.setattr(sys, "argv", ["qira", "--server", "--no-run", "--host", "127.0.0.1",
-                                    "--web-port", str(listener), LOOP])
+  monkeypatch.setattr(
+    sys,
+    "argv",
+    ["qira", "--server", "--no-run", "--host", "127.0.0.1", "--web-port", str(listener), LOOP],
+  )
+
   def second_server(*a, **kw):
     raise AssertionError("a second server was started")
+
   monkeypatch.setattr(qira_webserver, "run_server", second_server)
   monkeypatch.setattr(qira_socat, "start_bindserver", second_server)
   with pytest.raises(SystemExit) as e:

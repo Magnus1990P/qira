@@ -1,7 +1,6 @@
 import pytest
-
-from qira.legacy import qira_log
 from conftest import LOOP_CHANGES
+from qira.legacy import qira_log
 
 pytestmark = pytest.mark.unit
 

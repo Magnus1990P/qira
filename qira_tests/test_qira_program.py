@@ -1,9 +1,8 @@
 import os
 
 import pytest
-
-from qira.legacy import arch, qira_config, qira_program
 from conftest import LOOP, wait_for_update
+from qira.legacy import arch, qira_config, qira_program
 
 pytestmark = pytest.mark.unit
 
@@ -17,23 +16,27 @@ def program(trace_dir):
 
 def test_which(tmp_path):
   assert qira_program.which(LOOP) == os.path.realpath(LOOP)
-  assert qira_program.which("sh") == os.path.realpath("/bin/sh") or qira_program.which("sh").endswith("sh")
-  with pytest.raises(Exception):
+  assert qira_program.which("sh") == os.path.realpath("/bin/sh") or qira_program.which(
+    "sh"
+  ).endswith("sh")
+  with pytest.raises(FileNotFoundError):
     qira_program.which(str(tmp_path / "does-not-exist"))
 
 
 def test_identify_x86_64(program):
   assert program.runnable
-  assert program.fb == 0x3e
+  assert program.fb == 0x3E
   assert program.tregs is arch.X64REGS
-  assert program.qirabinary == os.path.realpath(os.path.join(qira_config.TRACER_DIR, "qemu", "qira-x86_64"))
+  assert program.qirabinary == os.path.realpath(
+    os.path.join(qira_config.TRACER_DIR, "qemu", "qira-x86_64")
+  )
   assert isinstance(program.program, str)
 
 
 def test_identify_pe(tmp_path, trace_dir):
   pe = bytearray(0x200)
   pe[0:2] = b"MZ"
-  pe[0x3c:0x40] = (0x80).to_bytes(4, "little")
+  pe[0x3C:0x40] = (0x80).to_bytes(4, "little")
   pe[0x80:0x84] = b"PE\0\0"
   pe[0x84:0x86] = (0x8664).to_bytes(2, "little")
   fn = tmp_path / "x.exe"
@@ -76,8 +79,9 @@ def test_trace_strace_and_base(program, loop_trace):
 
 
 def test_missing_strace(program, trace_dir):
-  from qira.legacy import qira_log
   from conftest import LOOP_CHANGES
+  from qira.legacy import qira_log
+
   qira_log.write_log(str(trace_dir / "5"), LOOP_CHANGES)
   t = program.add_trace(str(trace_dir / "5"), 5)
   t.keep_analysis_thread = False
@@ -95,6 +99,7 @@ def test_strace_non_ascii(program, loop_trace):
 
 def test_config_env(monkeypatch, tmp_path):
   import importlib
+
   monkeypatch.setenv("QIRA_TRACE_DIR", str(tmp_path / "t"))
   monkeypatch.setenv("QIRA_STATIC_CACHE_DIR", str(tmp_path / "c"))
   monkeypatch.setenv("QIRA_TRACER_DIR", str(tmp_path / "tr"))
@@ -167,4 +172,6 @@ def test_default_tracer_dir():
   # an installed copy: the per-user data folder
   site = "/home/u/.local/share/uv/tools/qira/lib/python3.13/site-packages/qira"
   assert qira_config.default_dir("tracers", site, {"XDG_DATA_HOME": "/xdg"}) == "/xdg/qira/tracers"
-  assert qira_config.default_dir("tracers", site, {}) == os.path.expanduser("~/.local/share/qira/tracers")
+  assert qira_config.default_dir("tracers", site, {}) == os.path.expanduser(
+    "~/.local/share/qira/tracers"
+  )

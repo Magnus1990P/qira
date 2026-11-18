@@ -7,26 +7,28 @@ Checks the trace files the plugin writes (the legacy format), that the instructi
 sequence matches the legacy capture when samples/legacy/0 is present, and that the
 middleware loads the live trace and answers register/instruction queries.
 """
+
 import os
 import shutil
-import struct
-import subprocess
 import time
 
 import pytest
-
+from conftest import LEGACY, LOOP, wait_for_update
 from qira.legacy import qira_config, qira_log, qira_program
-from conftest import LOOP, LEGACY, wait_for_update
 
 qemu = shutil.which("qemu-x86_64") or (
-    (qira_config.TRACER_DIR + "qemu/qemu-x86_64")
-    if os.path.exists(qira_config.TRACER_DIR + "qemu/qemu-x86_64") else None)
+  (qira_config.TRACER_DIR + "qemu/qemu-x86_64")
+  if os.path.exists(qira_config.TRACER_DIR + "qemu/qemu-x86_64")
+  else None
+)
 
 pytestmark = [
-    pytest.mark.functional,
-    pytest.mark.skipif(qemu is None, reason="no qemu-x86_64 (enter the devenv shell)"),
-    pytest.mark.skipif(not os.path.exists(qira_config.QEMU_PLUGIN),
-                       reason="libqira.so not built (run: make -C tracers/qemu-plugin)"),
+  pytest.mark.functional,
+  pytest.mark.skipif(qemu is None, reason="no qemu-x86_64 (enter the devenv shell)"),
+  pytest.mark.skipif(
+    not os.path.exists(qira_config.QEMU_PLUGIN),
+    reason="libqira.so not built (run: make -C tracers/qemu-plugin)",
+  ),
 ]
 
 IS_START = qira_log.IS_VALID | qira_log.IS_START
@@ -47,8 +49,8 @@ def _trace(d):
   """Run the plugin tracer on loop into dir d; return the Program."""
   p = qira_program.Program(LOOP)
   assert p.use_plugin, "plugin not selected for an x86_64 ELF"
-  proc = p.execqira(shouldfork=True)      # inherits stdio; the plugin writes the trace files
-  proc.wait(timeout=30)                   # loop exits non-zero by design; the trace is what matters
+  proc = p.execqira(shouldfork=True)  # inherits stdio; the plugin writes the trace files
+  proc.wait(timeout=30)  # loop exits non-zero by design; the trace is what matters
   # the log's first record is the header; wait until it is finalised at exit
   deadline = time.time() + 10
   while not (d / "0").exists() or (d / "0").stat().st_size < 0x18:
@@ -68,7 +70,7 @@ def test_plugin_traces_loop(trace_into):
   assert log.exists()
   ins = _insns(log)
   assert len(ins) == 149
-  assert ins[0][0] == 1 and ins[-1][0] == 149       # clnums 1..149
+  assert ins[0][0] == 1 and ins[-1][0] == 149  # clnums 1..149
 
   # strace: the loader's openat/mmap of libc, in the format read_strace_file parses
   strace = (trace_into / "0_strace").read_text(errors="replace")
@@ -82,8 +84,9 @@ def test_plugin_traces_loop(trace_into):
   assert "-" in first[0] and int(first[1], 16) >= 0
 
 
-@pytest.mark.skipif(not os.path.exists(os.path.join(LEGACY, "0")),
-                    reason="samples/legacy/0 not present (local only)")
+@pytest.mark.skipif(
+  not os.path.exists(os.path.join(LEGACY, "0")), reason="samples/legacy/0 not present (local only)"
+)
 def test_instruction_sequence_matches_legacy(trace_into):
   _trace(trace_into)
   plugin = _insns(trace_into / "0")
@@ -100,7 +103,7 @@ def test_middleware_loads_live_trace(trace_into):
     assert p.get_maxclnum() == {0: [0, 149]}
     # registers reconstruct: RIP at clnum 1 is the first traced instruction's pc
     regs = t.db.fetch_registers(1)
-    rip = regs[16]                      # X64REGS index 16 = RIP
+    rip = regs[16]  # X64REGS index 16 = RIP
     assert rip == _insns(trace_into / "0")[0][1]
   finally:
     t.keep_analysis_thread = False
