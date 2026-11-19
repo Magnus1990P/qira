@@ -1,4 +1,4 @@
-"""Unit tests for qira_tests/compare_traces.py (the Task 2 trace-diff tool).
+"""Unit tests for tests/compare_traces.py (the Task 2 trace-diff tool).
 
 Pure logic on synthetic traces built from conftest's LOOP_CHANGES fixture; no
 tracer, subprocess or network.

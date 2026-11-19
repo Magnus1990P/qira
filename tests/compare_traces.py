@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two QIRA trace directories and summarise their differences.
 
-Written for Task 2 (UPGRADE.md): diff a trace of ``qira_tests/bin/loop`` taken
+Written for Task 2 (UPGRADE.md): diff a trace of ``tests/fixtures/bin/loop`` taken
 with the Python 3 middleware + QEMU plugin tracer against the legacy reference
 capture in ``samples/legacy/``.  It reuses the in-repo log reader
 (:mod:`qira.legacy.qira_log`) and the arch register tables
@@ -20,7 +20,7 @@ It compares, for a numbered trace (default ``0``) in each directory:
 
 Usage::
 
-    python qira_tests/compare_traces.py DIR_A DIR_B [--id 0] [-n 20] [--arch x86-64]
+    python tests/compare_traces.py DIR_A DIR_B [--id 0] [-n 20] [--arch x86-64]
 
 ``DIR_A`` is treated as the reference (e.g. ``samples/legacy``) and ``DIR_B`` as
 the capture under test (e.g. ``samples/port``).

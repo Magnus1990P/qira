@@ -50,7 +50,7 @@ All merged into `develop`. Details and verification are in the task reports.
 | Sandbox | `feature/py3-middleware` | `/tmp/qira_logs` and `/tmp/qira_asm` are writable from Claude's sandbox; QIRA empties/truncates them instead of deleting them (they are mount points there). |
 | Task 1 follow-ups | `feature/task1-followups` | `./qira` failed to start on the Nix Python (Pillow needs the system `libz.so.1`; fixed by importing `zlib` first). Legacy bugs fixed: `doanalysis` arguments, `--server` starting a second server, `--flush-cache` running `rm -rf /tmp/qira*`, `os.fork()` from the threaded server (now `subprocess` + a thread for socat), the global `/tmp/qira_binary` symlink. Installed copies look for the tracer in `${XDG_DATA_HOME:-~/.local/share}/qira/tracers` (was I4). The legacy code is the package `qira.legacy` under `src/qira/` (was I6). [Report section](docs/tasks/1-py3-middleware.md#follow-ups-on-featuretask1-followups). |
 | Web UI fix | `feature/ui-fix` | The UI showed no registers, instructions, memory or data changes since the socket.io 4 update: each client module opened its own connection and the replies went to the wrong one. One shared socket in `early.js` fixes it (was I8; checked by the user in a browser). |
-| UI test | `feature/ui-fix` | `qira_tests/test_ui.py` drives the UI in headless Firefox with Selenium; `qira_tests/ui_check.py` inspects a running server (JS errors, pane text, screenshot). |
+| UI test | `feature/ui-fix` | `tests/ui/test_ui.py` drives the UI in headless Firefox with Selenium; `tests/ui_check.py` inspects a running server (JS errors, pane text, screenshot). |
 | Task 3: tracer assessment | `feature/tracer-assessment` | **Decision proposed: replace the tracer with a QEMU TCG plugin, pinned to QEMU 11.1.x** (plugin API 7); do not rebase the QEMU 2.5.1 fork. Development uses nixpkgs `qemu-user` 11.1.2 (plugins on); `install.sh`/Docker build QEMU from source, since Debian 13's `qemu-user` is static and cannot load plugins. A spike plugin reproduces the legacy `(clnum, pc, size)` sequence of `loop` exactly. [Assessment](docs/tracer-assessment.md), [report](docs/tasks/3-tracer-assessment.md). |
 | Task 5: QEMU plugin tracer | `feature/qemu-plugin-tracer` | `tracers/qemu-plugin/qira.c` (`libqira.so`) traces x86_64 live in upstream QEMU 11.1.2; the middleware (`qira_program`) runs `qemu-x86_64 -plugin …` and the legacy UI works unchanged. Its `(clnum, pc, size)` sequence for `loop` equals `samples/legacy/0`. Writes trace/asm paths from plugin args, which **fixes I1**. No `R` records, fewer `W`/`L`, no kernel writes/fork yet (Stage 1A). ~324k insn/s. [Report](docs/tasks/5-qemu-plugin-tracer.md). |
 | Testing levels | `feature/testing-and-tooling` | Every test is marked `unit`, `functional` or `ui` (`--strict-markers`); `pytest-cov` added; see [Testing strategy](#testing-strategy). geckodriver comes from the devenv shell (nixpkgs) instead of a Selenium Manager download. |
@@ -133,9 +133,11 @@ shelf-ware only.
   `TestClient` (Stage 2), Vitest (Stage 3). A new test dependency goes into the uv `dev` group.
 * **Commands:** `uv run pytest` (everything), `uv run pytest -m unit` (quick), `-m functional`,
   `-m ui`, `--cov` (coverage of `qira`).
-* **Layout:** tests live in `qira_tests/` with markers for now. Stage 0 moves them to
-  `tests/{unit,functional,ui}/` and `tests/fixtures/`; Task 6 deletes the tests that only cover
-  legacy code; the `cleanup-steward` agent finds tests that point at code that no longer exists.
+* **Layout:** tests live in `tests/{unit,functional,ui}/` by level (Task 8), with the shared
+  fixtures (`conftest.py`) and the `compare_traces.py` tool at `tests/`, sample binaries in
+  `tests/fixtures/bin/`, and golden fixtures (Task 9) under `tests/fixtures/golden/`. `tests/` is on
+  `pythonpath` so the level subdirs can `from conftest import …`. Task 6 deletes the tests that only
+  cover legacy code; the `cleanup-steward` agent finds tests that point at code that no longer exists.
 * **CI** (Stage 0): unit and functional tests on every push, ui where Firefox is available, a
   coverage threshold for `src/qira`, and `docker/test.sh` for the images.
 
@@ -147,7 +149,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 
 | # | Task | Branch | Needs in `develop` | Needs from the user first |
 |---|------|--------|--------------------|---------------------------|
-| 2 | [x] Compare the plugin's traces of `qira_tests/bin/loop` with `samples/legacy/` and list the differences ([report](docs/tasks/2-trace-compare-loop.md)) | `feature/trace-compare-loop` | Task 5 | — (the podman copy of the legacy tracer is optional) |
+| 2 | [x] Compare the plugin's traces of `tests/fixtures/bin/loop` with `samples/legacy/` and list the differences ([report](docs/tasks/2-trace-compare-loop.md)) | `feature/trace-compare-loop` | Task 5 | — (the podman copy of the legacy tracer is optional) |
 | 8 | [ ] Stage 0 CI and packaging: ruff + mypy + pre-commit, GitHub Actions (replacing Travis), `tests/{unit,functional,ui}` layout | `feature/stage0-ci` | Task 5 | Enable GitHub Actions for the repo |
 | 9 | [ ] Stage 0 golden fixtures: reference traces + JSON query exports for the golden binaries | `feature/stage0-golden` | Task 2, Task 8 | Capture the legacy reference with podman (user-only); `autogen.py` not yet ported (Task 7) |
 | 7 | [ ] Port the remaining Python 2 code that is kept (angr tracer, concrete executor, IDA plugin, test scripts) to Python 3 | `feature/py3-residual` | Stage 1 | Enter the devenv shell once if `devenv.nix` gains `bap` (step 4) |
@@ -222,7 +224,7 @@ The legacy build (Ubuntu 16.04, Python 2.7, geohot QEMU fork) runs in podman. On
   The console log of a capture is kept next to it, e.g. `samples/loop-console.log`.
 * The user clears old runs between captures with `rm -rf ~/src/qira/samples/legacy/*`.
   Claude never runs this.
-* Current capture: `samples/legacy/{0,0_base,0_env,0_strace}` from `qira qira_tests/bin/loop`
+* Current capture: `samples/legacy/{0,0_base,0_env,0_strace}` from `qira tests/fixtures/bin/loop`
   (paths inside the container start with `/qira/`, libc is Ubuntu 16.04's `ld-2.23.so`), console
   output in `samples/loop-console.log`.
 * If a task needs another legacy capture, it stops and lists exactly what to capture (binary,
@@ -234,7 +236,7 @@ The legacy build (Ubuntu 16.04, Python 2.7, geohot QEMU fork) runs in podman. On
 
 **Branch:** `feature/trace-compare-loop` · **Report:** `docs/tasks/2-trace-compare-loop.md`
 
-**Goal:** a list of every difference between a trace of `qira_tests/bin/loop` taken with the
+**Goal:** a list of every difference between a trace of `tests/fixtures/bin/loop` taken with the
 Python 3 middleware and the plugin tracer (Task 5) and `samples/legacy/`, each one explained as
 expected (libc, QEMU version, paths) or as a bug in the port or the plugin.
 
@@ -260,9 +262,9 @@ plugin capture; say so in the report.
 **Steps**
 
 1. If the legacy binary was copied: `ldd` it (it was linked on Ubuntu 16.04; list missing
-   libraries) and check that it runs `qira_tests/bin/loop` on its own.
+   libraries) and check that it runs `tests/fixtures/bin/loop` on its own.
 2. Capture with the port into its own folder (never `samples/legacy/`): with the plugin tracer,
-   `QIRA_TRACE_DIR=samples/port timeout 60 ./qira --web-port 3012 --socat-port 4010 qira_tests/bin/loop > samples/port-console.log 2>&1`
+   `QIRA_TRACE_DIR=samples/port timeout 60 ./qira --web-port 3012 --socat-port 4010 tests/fixtures/bin/loop > samples/port-console.log 2>&1`
    (stop earlier once the trace stops growing, if that is easy to detect). The legacy binary
    always writes to `/tmp/qira_logs/` and `/tmp/qira_asm` (issue I1); copy those after a capture
    with it.
@@ -273,7 +275,7 @@ plugin capture; say so in the report.
    the legacy capture closely, the first one shows the effect of Debian 13's libc.
 3. Read side: load `samples/legacy/0` with the ported qiradb and `qira_log` and check the numbers
    against `samples/loop-console.log` (max clnum, names found, base addresses).
-4. Write `qira_tests/compare_traces.py <dirA> <dirB>` (kept for later stages) that compares:
+4. Write `tests/compare_traces.py <dirA> <dirB>` (kept for later stages) that compares:
    `logstate` header fields; record counts per type (`I`/`L`/`S`/`R`/`W`, syscall flag);
    the instruction sequence of the main binary (pc per clnum, normalised by module base from
    `_base`); register values and memory writes at matched instructions; the syscall list from
@@ -303,7 +305,7 @@ Stage 0 layout.
 1. **Lint/type/format.** Add ruff (lint + format), mypy (on `src/qira`), and pre-commit wired
    through devenv's `git-hooks` (`devenv.nix`). Add the tools to the uv `dev` group. Fix or
    explicitly ignore the findings on the current tree; do not loosen rules silently.
-2. **Test layout.** Move the suite from `qira_tests/` to `tests/{unit,functional,ui}/` with
+2. **Test layout.** Move the suite from `tests/` to `tests/{unit,functional,ui}/` with
    `tests/fixtures/`, keeping the `unit`/`functional`/`ui` markers (`--strict-markers`). Update
    imports and `pyproject.toml`/`pytest` config. `uv run pytest -m unit` and the full run must still
    pass.
@@ -330,7 +332,7 @@ without the legacy code.
 
 **Steps**
 
-1. Capture reference traces for `qira_tests/bin/loop`, `qira_tests/bin/hello_trace` and the
+1. Capture reference traces for `tests/fixtures/bin/loop`, `tests/fixtures/bin/hello_trace` and the
    autogen selection (loop, forktest, heaptest, test64, echo) into
    `tests/fixtures/golden/<name>/` with the log, `_strace`, `_base` and asm.
 2. Export query results (registers/memory at selected clnums) as JSON next to each fixture, so a
@@ -436,8 +438,8 @@ Python 2 semantics in the files that compile):
 **Verification** (unit: the claripy bit-vector ops and the executor on hand-made states, the IDA
 stub test; functional: the angr trace, `check-trace`, the CTF run)
 
-* **angr:** after `uv sync --extra angr`, run `qira trace --tracer angr qira_tests/bin/loop`, then
-  compare it with the plugin's trace of `loop` using `qira_tests/compare_traces.py` (Task 2).
+* **angr:** after `uv sync --extra angr`, run `qira trace --tracer angr tests/fixtures/bin/loop`, then
+  compare it with the plugin's trace of `loop` using `tests/compare_traces.py` (Task 2).
   angr replaces libc with SimProcedures, so compare only the main binary's instructions: the pc
   sequence, and the register values and memory writes at the instructions that match. List the
   differences. Then check that `qira.core` can open the trace and that the UI shows it
@@ -475,7 +477,7 @@ No Python 2 code, no QEMU fork, no `qira.legacy`.
 * `extra/` (old experiments, meteor server, CDA, website), `ida/bin` and `ida/libs` (prebuilt
   plugins; see TODO.md), `fetchlibs.sh` (replaced by the `ld_prefix` setting), `.travis.yml`,
   `run_tests.sh`, the old `install.sh` (Task 4 writes a new one), `requirements.txt` leftovers.
-* Legacy tests in `qira_tests/` that only test removed code; keep fixtures that the new tests
+* Legacy tests in `tests/` that only test removed code; keep fixtures that the new tests
   use (move them to `tests/fixtures/`).
 * Mentions in `README.md`, `CLAUDE.md` and this file that describe removed code as current.
 
@@ -485,7 +487,7 @@ fixtures, `tests_manual/windows/` binaries used by Stage 1B, and what Task 7 por
 concrete executor already live in `src/qira/core/`).
 
 **Steps:** list every file to delete with the reason in the report first; delete in small commits
-(one area each); after each, `uv sync`, `uv run pytest`, `uv run qira run qira_tests/bin/loop` and
+(one area each); after each, `uv sync`, `uv run pytest`, `uv run qira run tests/fixtures/bin/loop` and
 the UI check (`test_ui.py` against the adapter) must still pass. `grep -rn "qira.legacy\|middleware/\|static2" --include=*.py --include=*.toml --include=*.nix`
 must find nothing outside docs history.
 
@@ -558,7 +560,7 @@ without `QIRA_TRACER_DIR`, the tests pass, and the report shows the output.
 | Trace database | `middleware/qiradb/` (`Trace/Trace.{h,cpp}`, `qiradb.pyx`) | C++ reader of the mmap'd change log. Since Task 1: built by `setup.py` (Cython 3, C++17) during `uv sync`, `std::unordered_map` on every compiler. Memory history is a `std::map<Clnum,uint8_t>` **per byte**, which uses a lot of RAM. |
 | Middleware | `middleware/*.py` | Since Task 1: Python 3.13, Flask 3 + Flask-SocketIO 5 (threading mode), installed as package `qira.legacy` (since the Task 1 follow-ups). The tracer is started with `subprocess` (the socat bind server in a thread); `os.execvp` only when another QIRA already runs. Still: argparse CLI, global mutable config in `qira_config.py` (paths overridable with `QIRA_*` variables / `.env`). |
 | Static analysis | `static2/` | Ported to Python 3 in Task 1 (capstone 5, pyelftools 0.33). Pickle-based cache in `/tmp/qira_static_cache/`. |
-| Frontend | `web/` | jQuery 2, a Meteor shim (`fakemeteor.js`), wcDocker, socket.io client 4.8 (updated in Task 1) with one shared connection (`early.js`). Checked by `qira_tests/test_ui.py` (Selenium, headless Firefox). |
+| Frontend | `web/` | jQuery 2, a Meteor shim (`fakemeteor.js`), wcDocker, socket.io client 4.8 (updated in Task 1) with one shared connection (`early.js`). Checked by `tests/ui/test_ui.py` (Selenium, headless Firefox). |
 | Dependencies / dev env | `pyproject.toml`, `uv.lock`, `devenv.nix`, `.envrc`, `.env.example` | Since Task 1: current versions locked by uv; devenv + direnv dev shell; `requirements.txt` removed. |
 | Install / CI | `install.sh`, `docker/Dockerfile`, `.travis.yml`, `run_tests.sh` | `install.sh` installs `python` (2) and builds the QEMU fork; Travis is dead. Since Task 1 the Python side is a uv project (`pyproject.toml`, `uv.lock`, `uv run pytest`). `docker/Dockerfile` builds the port with upstream QEMU + plugin on `debian:13`/`ubuntu:26.04`; the `qira-legacy` image is built from a commit before Task 1 (e.g. `862c3aa`), where the Dockerfile was still ubuntu:16.04. |
 
@@ -629,7 +631,7 @@ fixtures).
 
 1. **Golden traces.** The legacy image exists as podman `qira-legacy` (built from
    `docker/Dockerfile` at commit `862c3aa`, ubuntu:16.04, old QEMU fork; see [Legacy reference](#legacy-reference-podman-image-qira-legacy)).
-   A first capture of `loop` is in `samples/legacy/` (local only). Capture reference traces for `qira_tests/bin/loop`, `qira_tests/bin/hello_trace`
+   A first capture of `loop` is in `samples/legacy/` (local only). Capture reference traces for `tests/fixtures/bin/loop`, `tests/fixtures/bin/hello_trace`
    and a selection of `tests_auto/source-autogen/*.c` (loop, forktest, heaptest, test64, echo).
    Store them in `tests/fixtures/golden/<name>/` with the log, `_strace`, `_base` and asm.
    Also export query results (registers/memory at selected clnums) as JSON, so later stages can
@@ -762,7 +764,7 @@ The full C++20/nanobind modernization has been moved to [TODO.md](TODO.md). The 
 Also add a minimal click entry point (`qira trace BINARY [ARGS]...`) so the core can be used without
 the server.
 
-**Done when:** `qira trace qira_tests/bin/loop` produces a trace and a Python REPL can open it with
+**Done when:** `qira trace tests/fixtures/bin/loop` produces a trace and a Python REPL can open it with
 `qira.core` and get registers, memory, instructions and strace; unit tests for arch detection,
 analysis and static pass on the golden fixtures.
 
@@ -889,7 +891,7 @@ Addresses are sent as hex strings in JSON (64-bit values do not fit in JS number
 `src/qira/server/legacy_socketio.py`: python-socketio's ASGI app mounted next to FastAPI, namespace
 `/qira`, implementing the events listed in §1 ("Socket.IO surface") on top of `qira.core`, and
 serving `web/` as static files. It contains no logic of its own (each handler calls the core or the
-same functions as the REST endpoints). `qira_tests/test_ui.py` runs against it. Deleted in Stage 3
+same functions as the REST endpoints). `tests/ui/test_ui.py` runs against it. Deleted in Stage 3
 together with `web/`.
 
 ### Network services (`--server`)
@@ -916,10 +918,10 @@ traced run with stdio piped to the socket; the fork port starts fork-at-clnum ru
 ### Tests
 
 pytest + `httpx.AsyncClient` against the app with the golden traces; WebSocket tests with
-`starlette.testclient`; a test that runs `qira run qira_tests/bin/loop` in the container and checks
+`starlette.testclient`; a test that runs `qira run tests/fixtures/bin/loop` in the container and checks
 `/api/v1/traces`. `run_tests.sh` and nose are removed.
 
-**Done when:** `docker compose up` serves the API; `qira run qira_tests/bin/loop` in the container
+**Done when:** `docker compose up` serves the API; `qira run tests/fixtures/bin/loop` in the container
 creates a trace; every legacy Socket.IO event has a working REST/WS replacement; the OpenAPI spec is
 published and covered by tests.
 
@@ -973,7 +975,7 @@ status, run stdout. Everything else is fetched over REST on selection change.
 
 * Production build served by FastAPI `StaticFiles` at `/`; Vite dev server proxies `/api` and the WebSocket.
 * Vitest for components and hooks; a Selenium smoke test (pytest, headless Firefox, the same
-  tooling as `qira_tests/test_ui.py`) against the Docker image: open the app, see the `loop` trace,
+  tooling as `tests/ui/test_ui.py`) against the Docker image: open the app, see the `loop` trace,
   step clnum with the keyboard, and check that registers and memory update. (Selenium rather than
   Playwright: it is already in use, works with the system Firefox and needs no browser download,
   which the sandbox cannot do.)
@@ -1019,8 +1021,8 @@ code went in Task 6).
 |---|---|
 | every | `uv run pytest -m unit`, `-m functional`, `-m ui`; the report maps each "Done when" bullet to tests ([Testing strategy](#testing-strategy)) |
 | 0 | `uv run pytest` runs; golden fixtures present under `tests/fixtures/golden/`; CI green; `docker/test.sh` passes for both bases |
-| 1 | `docker build --target qemu-build .`; `uv run qira trace qira_tests/bin/loop`; `uv run pytest tests/core qiradb/tests`; golden comparison tests pass; the `threads.c` test passes (1E); Wine spike result recorded; `qira trace tests_manual/windows/fibonacci64.exe` (if go) |
-| 2 | `docker compose up -d`; `curl localhost:3002/api/v1/health`; `docker compose exec qira qira run qira_tests/bin/loop`; `curl localhost:3002/api/v1/traces`; `uv run pytest tests/server` (REST + WS) |
+| 1 | `docker build --target qemu-build .`; `uv run qira trace tests/fixtures/bin/loop`; `uv run pytest tests/core qiradb/tests`; golden comparison tests pass; the `threads.c` test passes (1E); Wine spike result recorded; `qira trace tests_manual/windows/fibonacci64.exe` (if go) |
+| 2 | `docker compose up -d`; `curl localhost:3002/api/v1/health`; `docker compose exec qira qira run tests/fixtures/bin/loop`; `curl localhost:3002/api/v1/traces`; `uv run pytest tests/server` (REST + WS) |
 | 3 | `npm --prefix frontend run test`; `uv run pytest tests/ui` (Selenium) against the compose stack; manual check in a browser |
 | 4 | `QIRA_DB_BACKEND=rust uv run pytest qiradb/tests`; benchmark report vs. C++ |
 | 5 | Windows CI builds the client; imported DynamoRIO trace of `fibonacci64.exe` opens in the UI |

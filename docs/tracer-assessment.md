@@ -15,7 +15,7 @@ qira patches.
   (static build), so it is not an option.
 * The spike shows the approach works: a ~150-line plugin, loaded into a stock QEMU 11.1.3, gives
   **the same instruction sequence (clnum, pc, size) as the legacy tracer for all 149 instructions**
-  of `qira_tests/bin/loop`.
+  of `tests/fixtures/bin/loop`.
 
 Effort for a plugin with the legacy tracer's x86_64 feature set, without fork/replay: about
 **1.5–2 weeks**. Fork/replay adds about **1 week** (higher risk). Each further architecture adds about
@@ -162,7 +162,7 @@ ninja qemu-x86_64 qemu-i386 …
 with `I` records for main-binary instructions and `S` records for stores from all code at the
 current clnum, like the legacy tracer without `-tracelibraries`. Built against QEMU 11.1.3 from
 source (`$TMPDIR`), run as
-`qemu-x86_64 -plugin libqira_spike.so,out=<file> qira_tests/bin/loop`.
+`qemu-x86_64 -plugin libqira_spike.so,out=<file> tests/fixtures/bin/loop`.
 
 | | Spike (QEMU 11.1.3, Debian 13 glibc 2.41) | Legacy (`samples/legacy/0`, QEMU 2.5.1 TCI, Ubuntu 16.04 glibc 2.23) |
 |---|---|---|

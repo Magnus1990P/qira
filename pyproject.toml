@@ -26,8 +26,8 @@ qira = "qira.legacy.qira:main"
 dev = [
   "pytest>=8",
   "pytest-cov>=7.1.0",                # coverage: uv run pytest --cov
-  "python-socketio[client]>=5.12",   # qira_tests/smoke_socketio.py
-  "selenium>=4.52.0",                 # qira_tests/test_ui.py, qira_tests/ui_check.py
+  "python-socketio[client]>=5.12",   # tests/smoke_socketio.py
+  "selenium>=4.52.0",                 # tests/ui/test_ui.py, tests/ui_check.py
   "ruff>=0.8",                        # lint + format (uv run ruff check / format)
   "mypy>=1.13",                       # type check of src/qira (uv run mypy)
   "pre-commit>=4",                    # local hooks; wired through devenv git-hooks
@@ -57,7 +57,10 @@ cache-keys = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["qira_tests"]
+testpaths = ["tests"]
+# tests/ is on sys.path so modules in tests/{unit,functional,ui}/ can `from conftest import …`
+# and `import compare_traces` (the shared fixtures and the trace-diff tool at tests/ root)
+pythonpath = ["tests"]
 # every test carries one level (UPGRADE.md "Testing strategy"); `uv run pytest` runs them all,
 # `uv run pytest -m unit` is the quick run
 markers = [

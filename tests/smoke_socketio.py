@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Socket.IO smoke test against a running QIRA server.
 
-  uv run python qira_tests/smoke_socketio.py [--url http://127.0.0.1:3012] [--fork 0]
+  uv run python tests/smoke_socketio.py [--url http://127.0.0.1:3012] [--fork 0]
 
 Connects to the /qira namespace, waits for the state the server pushes on connect
 (maxclnum, arch, pmaps, strace), then asks for registers, memory and instructions at a

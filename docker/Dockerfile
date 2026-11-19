@@ -73,7 +73,7 @@ RUN apt-get update \
 COPY --from=app-build /opt/qira/venv /opt/qira/venv
 COPY --from=qemu-build /opt/qemu/bin/ /opt/qira/tracers/qemu/
 COPY --from=qemu-build /src/qemu-plugin/libqira.so /opt/qira/tracers/qemu-plugin/libqira.so
-COPY qira_tests/bin/ /opt/qira/examples/
+COPY tests/fixtures/bin/ /opt/qira/examples/
 ENV PATH=/opt/qira/venv/bin:/opt/qira/tracers/qemu:$PATH \
     QIRA_TRACER_DIR=/opt/qira/tracers
 USER qira

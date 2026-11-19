@@ -37,5 +37,6 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
 - tracers/qemu-plugin/: QEMU TCG plugin tracer (libqira.so); tracers/qemu/: legacy QEMU fork tracer
 - tracers/pin/: Intel PIN tracer
 - web/: browser UI on port 3002
-- qira_tests/: pytest suite (markers unit/functional/ui)
+- tests/: pytest suite, split by level into tests/{unit,functional,ui}/; shared fixtures and the
+  compare_traces.py tool at tests/, data in tests/fixtures/ (markers unit/functional/ui)
 - docker/: images for Debian 13 and Ubuntu 26.04 (build.sh, test.sh)

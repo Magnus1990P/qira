@@ -7,8 +7,9 @@ from qira.legacy import qira_config, qira_log
 
 TESTS = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(TESTS)
-LOOP = os.path.join(TESTS, "bin", "loop")  # x86-64 ELF
-HELLO_TRACE = os.path.join(TESTS, "bin", "hello_trace")  # i386 change log
+FIXTURES = os.path.join(TESTS, "fixtures")
+LOOP = os.path.join(FIXTURES, "bin", "loop")  # x86-64 ELF
+HELLO_TRACE = os.path.join(FIXTURES, "bin", "hello_trace")  # i386 change log
 LEGACY = os.path.join(REPO, "samples", "legacy")  # local only, see UPGRADE.md
 
 V, W, M, S = qira_log.IS_VALID, qira_log.IS_WRITE, qira_log.IS_MEM, qira_log.IS_START
@@ -16,7 +17,7 @@ REGSIZE = 8  # x86-64: change address of register i is i*8 (arch.X64REGS)
 RSP, RBP, RIP = 4 * REGSIZE, 5 * REGSIZE, 16 * REGSIZE
 STACK = 0x7FFFFFF0
 
-# a few instructions from the start of main() in qira_tests/bin/loop:
+# a few instructions from the start of main() in tests/fixtures/bin/loop:
 #   0x400536 push rbp / 0x400537 mov rbp, rsp / 0x40053a sub rsp, 0x10 /
 #   0x40053e mov dword ptr [rbp - 4], 0
 LOOP_CHANGES = [

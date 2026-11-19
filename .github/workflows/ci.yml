@@ -24,9 +24,9 @@ jobs:
           enable-cache: true
       - run: uv sync
       - name: ruff check
-        run: uv run ruff check src qira_tests
+        run: uv run ruff check src tests
       - name: ruff format --check
-        run: uv run ruff format --check src qira_tests
+        run: uv run ruff format --check src tests
       - name: mypy
         run: uv run mypy
 
