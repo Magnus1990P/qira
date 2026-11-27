@@ -156,8 +156,8 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-Task 2 is next. Tasks 8 and 9 are Stage 0 (they come after Task 2); Stages 1–2 then follow, and
-Task 7 comes between Stage 1 and Task 6 (see the order at the top). Run one task per session.
+Tasks 2, 8 and 9 (Stage 0) are done; **Stage 1** is next. Stages 1–2 then follow, and Task 7
+comes between Stage 1 and Task 6 (see the order at the top). Run one task per session.
 
 ### Rules for every task
 
@@ -475,8 +475,9 @@ No Python 2 code, no QEMU fork, no `qira.legacy`.
   `tracers/pin/` and `tracers/pin_build.sh` (PIN is not carried over), the spike in
   `tracers/qemu-plugin/spike/`.
 * `extra/` (old experiments, meteor server, CDA, website), `ida/bin` and `ida/libs` (prebuilt
-  plugins; see TODO.md), `fetchlibs.sh` (replaced by the `ld_prefix` setting), `.travis.yml`,
-  `run_tests.sh`, the old `install.sh` (Task 4 writes a new one), `requirements.txt` leftovers.
+  plugins; see TODO.md), `fetchlibs.sh` (replaced by the `ld_prefix` setting), `run_tests.sh`,
+  `run_tests_static.sh`, `tests/testvm/` (legacy Vagrant harness), the old `install.sh` (Task 4
+  writes a new one), `requirements.txt` leftovers. (`.travis.yml` was already removed in Task 8.)
 * Legacy tests in `tests/` that only test removed code; keep fixtures that the new tests
   use (move them to `tests/fixtures/`).
 * Mentions in `README.md`, `CLAUDE.md` and this file that describe removed code as current.
@@ -562,7 +563,7 @@ without `QIRA_TRACER_DIR`, the tests pass, and the report shows the output.
 | Static analysis | `static2/` | Ported to Python 3 in Task 1 (capstone 5, pyelftools 0.33). Pickle-based cache in `/tmp/qira_static_cache/`. |
 | Frontend | `web/` | jQuery 2, a Meteor shim (`fakemeteor.js`), wcDocker, socket.io client 4.8 (updated in Task 1) with one shared connection (`early.js`). Checked by `tests/ui/test_ui.py` (Selenium, headless Firefox). |
 | Dependencies / dev env | `pyproject.toml`, `uv.lock`, `devenv.nix`, `.envrc`, `.env.example` | Since Task 1: current versions locked by uv; devenv + direnv dev shell; `requirements.txt` removed. |
-| Install / CI | `install.sh`, `docker/Dockerfile`, `.travis.yml`, `run_tests.sh` | `install.sh` installs `python` (2) and builds the QEMU fork; Travis is dead. Since Task 1 the Python side is a uv project (`pyproject.toml`, `uv.lock`, `uv run pytest`). `docker/Dockerfile` builds the port with upstream QEMU + plugin on `debian:13`/`ubuntu:26.04`; the `qira-legacy` image is built from a commit before Task 1 (e.g. `862c3aa`), where the Dockerfile was still ubuntu:16.04. |
+| Install / CI | `install.sh`, `docker/Dockerfile`, `.github/workflows/ci.yml`, `run_tests.sh` | `install.sh` installs `python` (2) and builds the QEMU fork. Since Task 1 the Python side is a uv project (`pyproject.toml`, `uv.lock`, `uv run pytest`); Task 8 replaced the dead `.travis.yml` with GitHub Actions (`.github/workflows/ci.yml`). `docker/Dockerfile` builds the port with upstream QEMU + plugin on `debian:13`/`ubuntu:26.04`; the `qira-legacy` image is built from a commit before Task 1 (e.g. `862c3aa`), where the Dockerfile was still ubuntu:16.04. |
 
 ### Trace format (must be preserved or versioned)
 
@@ -608,8 +609,8 @@ can be viewed only from a trace produced elsewhere (e.g. `tests_manual/windows/f
 
 Clean break: everything legacy is deleted in **Task 6** (after Stage 2): `middleware/`
 (`qira.legacy`), `static2/`, the QEMU fork and its patches, PIN, `extra/`, `ida/bin` + `ida/libs`,
-`fetchlibs.sh`, `.travis.yml`, `run_tests.sh` and the old `install.sh`. `web/` goes
-in **Stage 3**, together with Stage 2's Socket.IO adapter.
+`fetchlibs.sh`, `run_tests.sh`, `run_tests_static.sh` and the old `install.sh` (`.travis.yml` was
+already removed in Task 8). `web/` goes in **Stage 3**, together with Stage 2's Socket.IO adapter.
 
 ### Key risks
 

@@ -53,3 +53,8 @@ devenv.local.nix
 devenv.local.yaml
 .direnv/
 .env
+
+# editors / IDEs / local tool config
+.idea/
+.vscode/
+.mcp.json

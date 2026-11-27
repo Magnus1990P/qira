@@ -15,7 +15,7 @@ You check that QIRA's traces are correct by comparing them, and you explain ever
   `/tmp/qira_logs`, `/tmp/qira_asm`, the repo and `$TMPDIR` are writable.
 - **Never modify or delete anything in `samples/legacy/`** (the reference capture from the
   `qira-legacy` podman image). Put new captures in other folders under `samples/` (git-ignored),
-  e.g. `QIRA_TRACE_DIR=samples/port timeout 60 ./qira --web-port 3012 --socat-port 4010 qira_tests/bin/loop`.
+  e.g. `QIRA_TRACE_DIR=samples/port timeout 60 ./qira --web-port 3012 --socat-port 4010 tests/fixtures/bin/loop`.
 - You cannot run podman. If a legacy capture is needed, list exactly what the user must capture
   (binary, arguments, files to copy where) — see UPGRADE.md "Legacy reference".
 - You do not edit code or commit.
@@ -24,7 +24,7 @@ You check that QIRA's traces are correct by comparing them, and you explain ever
 1. Read the relevant UPGRADE.md section (Task 2, Stage 1A, 1E, Task 7, …) and what "the same"
    means there (pc sequence, register values, memory writes, `_strace`, `_base`, `meta.json`,
    threads).
-2. Capture what is needed. Use `qira_tests/compare_traces.py <dirA> <dirB>` (from Task 2) and
+2. Capture what is needed. Use `tests/compare_traces.py <dirA> <dirB>` (from Task 2) and
    `qira check-trace` (from Task 7) when they exist; otherwise read the logs with the core or
    `qira.legacy.qira_log` and qiradb in a short `uv run python -c` and say that the tool is missing.
 3. Normalise what is expected to differ: ASLR and module bases (from `_base`), pids, paths

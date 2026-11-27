@@ -26,8 +26,8 @@ strategy", rule 10).
   a dependency; new ones go into the uv `dev` group. No hand-written protocol clients.
 - New code must not test through `qira.legacy` unless it is the legacy code under test.
 - Skips must name what is missing (`pytest.skip("no qemu-x86_64 (enter the devenv shell)")`).
-- Tests live in `qira_tests/` until Stage 0 moves them to `tests/{unit,functional,ui}/`; shared
-  fixtures go in `conftest.py`, binaries and golden data in the fixtures folder.
+- Tests live in `tests/{unit,functional,ui}/` (Stage 0, Task 8); shared fixtures go in
+  `tests/conftest.py`, binaries in `tests/fixtures/bin/` and golden data in `tests/fixtures/golden/`.
 - Do not change production code. If a test fails because the code is wrong, keep the test, mark
   it `xfail(strict=True, reason=...)` only if the prompt allows, and report the bug.
 

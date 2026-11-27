@@ -21,15 +21,15 @@ wherever one does the job; custom code only when nothing maintained fits.
 ## Method
 1. Read UPGRADE.md (order table, Task queue, Stage sections) to know what is legacy and what
    Task 6 deletes. Give priority to code that **survives Task 6**: `src/qira/`, `tracers/qemu-plugin/`,
-   `qira_tests/`, `docker/`, scripts, `web/` until Stage 3, and anything a planned task will port.
+   `tests/`, `docker/`, scripts, `web/` until Stage 3, and anything a planned task will port.
    Legacy code only matters where a stage is about to design its replacement.
 2. Find custom implementations: hand-written protocol handling (WebSocket, socket servers,
    HTTP), file-format parsers (ELF/PE/DWARF), argument parsing, process supervision, retry/wait
    loops, test harness helpers, build scripts, vendored JS/Python, downloaded binaries kept in the
    repo. Useful starts: `middleware/qira_socat.py` (vs socat or a library), the embedded
    `SimpleWebSocketServer` in `ida/python/qira.py` (vs `websockets`),
-   `tracers/concrete_executor/bitvector.py` (vs claripy), `qira_tests/ui_check.py` and
-   `smoke_socketio.py`, `web/client/*.js` helpers, `docker/*.sh`, `*.sh` in the root.
+   `tracers/concrete_executor/bitvector.py` (vs claripy), `tests/ui_check.py` and
+   `tests/smoke_socketio.py`, `web/client/*.js` helpers, `docker/*.sh`, `*.sh` in the root.
    `uvx vulture` and `uvx ruff` help find code worth looking at.
 3. For each candidate, find 1–3 maintained alternatives and check: latest release within ~18
    months, more than one maintainer or an organisation behind it, Python 3.13 wheels (or the

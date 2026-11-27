@@ -24,7 +24,7 @@ the other way.
 | Project skill `/task <n>` | proposed (user creates `.claude/skills/task/`) | Holds rules 1–11 and the report template, so CLAUDE.md stays short and every task starts the same way. |
 | Hook: format on edit | proposed (user, after Stage 0 adds ruff) | PostToolUse on Edit/Write of `*.py`: `uv run ruff format` + `uv run ruff check --fix` on the file. |
 | Hook: quick tests at the end of a turn | proposed (user) | Stop hook: `uv run pytest -m unit -q`, so failures show up before a commit. |
-| devenv `git-hooks` | proposed (Stage 0) | ruff, mypy, shellcheck, hadolint, codespell, nixfmt on commit; the same checks run in CI. |
+| devenv `git-hooks` / pre-commit | in place (Task 8) | ruff (lint+format) and mypy on commit via `.pre-commit-config.yaml`; the same checks run in CI. shellcheck/hadolint/codespell/nixfmt remain optional add-ons. |
 
 Typical flow for one task: `plan-steward` (task is ready) → "Do Task N" (with `test-author` and
 `trace-verifier` as needed) → `/code-review` → user merges → `plan-steward` (removes the task,
@@ -35,7 +35,7 @@ next stage.
 
 | What | Status | Notes |
 |---|---|---|
-| GitHub Actions CI | proposed (Stage 0) | Lint, `pytest -m unit` and `-m functional` on every push, `-m ui` where Firefox is available, coverage threshold for `src/qira`, `docker/test.sh` for both images. |
+| GitHub Actions CI | in place (Task 8) | `.github/workflows/ci.yml`: lint, `pytest -m unit` and `-m functional` on every push, `-m ui` where Firefox is available, coverage threshold for `src/qira`, `docker/test.sh` for both images. (Replaced the dead `.travis.yml`.) |
 | Claude Code GitHub Action (`anthropics/claude-code-action`) | proposed (user decides) | PR review and `@claude` in issues and PRs. Needs an `ANTHROPIC_API_KEY` repository secret. |
 | Renovate | proposed | Updates `uv.lock`, GitHub Actions, npm (from Stage 3) and the pinned QEMU tag (regex manager on `QEMU_TAG`). Chosen over Dependabot because it covers all of these in one place. |
 | `devenv update` workflow | proposed | Scheduled job that runs `devenv update` and opens a PR; no bot updates `devenv.lock`. |
