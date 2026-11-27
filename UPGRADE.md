@@ -151,7 +151,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 |---|------|--------|--------------------|---------------------------|
 | 2 | [x] Compare the plugin's traces of `tests/fixtures/bin/loop` with `samples/legacy/` and list the differences ([report](docs/tasks/2-trace-compare-loop.md)) | `feature/trace-compare-loop` | Task 5 | — (the podman copy of the legacy tracer is optional) |
 | 8 | [x] Stage 0 CI and packaging: ruff + mypy + pre-commit, GitHub Actions (replacing Travis), `tests/{unit,functional,ui}` layout ([report](docs/tasks/8-stage0-ci.md)) | `feature/stage0-ci` | Task 5 | Enable GitHub Actions for the repo |
-| 9 | [ ] Stage 0 golden fixtures: reference traces + JSON query exports for the golden binaries | `feature/stage0-golden` | Task 2, Task 8 | Capture the legacy reference with podman (user-only); `autogen.py` not yet ported (Task 7) |
+| 9 | [x] Stage 0 golden fixtures: reference traces + JSON query exports for `loop` + `hello_trace` ([report](docs/tasks/9-stage0-golden.md); landed on `feature/stage0-ci` with Task 8) | `feature/stage0-ci` | Task 2, Task 8 | Capture the legacy reference / autogen binaries with podman — still open (Task 7) |
 | 7 | [ ] Port the remaining Python 2 code that is kept (angr tracer, concrete executor, IDA plugin, test scripts) to Python 3 | `feature/py3-residual` | Stage 1 | Enter the devenv shell once if `devenv.nix` gains `bap` (step 4) |
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
