@@ -58,3 +58,6 @@ devenv.local.yaml
 .idea/
 .vscode/
 .mcp.json
+
+# mkdocs build output (docs-author agent)
+site/

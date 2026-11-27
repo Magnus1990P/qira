@@ -17,6 +17,7 @@ the other way.
 | `test-author` agent | in place | Writes unit/functional/ui tests from a task's "Done when" bullets; returns the criterion → test table for the report. |
 | `trace-verifier` agent | in place | Captures traces and compares them with `samples/legacy/`, golden fixtures or another tracer; classifies differences. |
 | `plan-steward` agent | in place | Removes fulfilled tasks, plans the next ones in the queue format, keeps UPGRADE.md/TODO.md/CLAUDE.md consistent with git, and updates README.md for what is implemented and ported. Run after each merge. |
+| `docs-author` agent | in place | Writes/updates docstrings in the modern tree and autogenerates the API reference (mkdocs + mkdocstrings), reporting docstring coverage (interrogate). Scope is code that survives Task 6; edits docstrings only. The reference (`mkdocs.yml`, `docs/api.md`, opt-in `docs` dep group) grows as `qira.core`/`server`/`cli` land (replaces the "MkDocs Material + mkdocstrings" long-term row below). Run after a module lands in `src/qira` or before a stage review. |
 | `/code-review` | in place (built in) | On each task branch before the user merges. |
 | `/security-review` | in place (built in) | Stage 2 (network surface of the server, `--server`/socat) and changes to the plugin's C code. |
 | `/simplify` | in place (built in) | Quality pass on large diffs. |
@@ -28,8 +29,8 @@ the other way.
 
 Typical flow for one task: `plan-steward` (task is ready) → "Do Task N" (with `test-author` and
 `trace-verifier` as needed) → `/code-review` → user merges → `plan-steward` (removes the task,
-updates README) → `cleanup-steward` (what the task made obsolete) → `shelfware-auditor` before the
-next stage.
+updates README) → `cleanup-steward` (what the task made obsolete) → `docs-author` (docstrings + API
+reference for what the task added to `src/qira`) → `shelfware-auditor` before the next stage.
 
 ## Long term (after the port)
 
@@ -42,5 +43,5 @@ next stage.
 | `pip-audit` / OSV-Scanner, GitHub CodeQL | proposed | Dependency CVEs in CI; static analysis for Python, C (plugin) and JavaScript. |
 | Scheduled routines (`/schedule`) | proposed | Monthly `shelfware-auditor` and `cleanup-steward` runs; weekly triage of dependency and CVE PRs; a watch for QEMU releases that change the plugin API. |
 | release-please | proposed | Versions and changelogs from conventional commits (the history already roughly follows `docs:`, `test:`, …). |
-| MkDocs Material + mkdocstrings | proposed (after Stage 1D) | Documentation site with the core API reference; the REST reference comes from FastAPI's OpenAPI. |
+| MkDocs Material + mkdocstrings | in place (via `docs-author`, above) | Documentation site with the core API reference, scaffolded now (`mkdocs.yml`, `docs/`) and filled in as the core grows (Stage 1D+); the REST reference comes from FastAPI's OpenAPI. |
 | GitHub Issues for open issues | proposed (with CI) | Move the "Open issues" table of UPGRADE.md to issues; `plan-steward` keeps the two in sync until then. |

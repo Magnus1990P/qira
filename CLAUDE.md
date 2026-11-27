@@ -29,7 +29,7 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
 - Tests: every change adds unit tests, and functional tests for planned behaviour; mark each test
   `unit`, `functional` or `ui` (UPGRADE.md "Testing strategy"). `uv run pytest -m unit` is the quick run.
 - Agents in `.claude/agents/`: shelfware-auditor, cleanup-steward, test-author, trace-verifier,
-  plan-steward ([docs/ai-tooling.md](docs/ai-tooling.md)).
+  plan-steward, docs-author ([docs/ai-tooling.md](docs/ai-tooling.md)).
 
 ## Layout
 - middleware/: Python backend (Flask + Socket.IO), entry point middleware/qira.py

@@ -32,6 +32,14 @@ dev = [
   "mypy>=1.13",                       # type check of src/qira (uv run mypy)
   "pre-commit>=4",                    # local hooks; wired through devenv git-hooks
 ]
+# Documentation autogeneration (docs-author agent). Opt-in: not installed by a plain `uv sync`.
+#   uv sync --group docs && uv run --group docs mkdocs build
+docs = [
+  "mkdocs>=1.6",
+  "mkdocs-material>=9.5",
+  "mkdocstrings[python]>=0.27",       # API reference from src/qira docstrings
+  "interrogate>=1.7",                 # docstring-coverage gate
+]
 
 [tool.setuptools]
 # src/qira is the top-level package. The legacy code stays where it is and is installed as
@@ -102,3 +110,13 @@ ignore = [
 files = ["src/qira"]
 python_version = "3.12"
 ignore_missing_imports = true
+
+[tool.interrogate]
+# Docstring-coverage gate for the modern core (docs-author agent).  Only src/qira; the
+# legacy code is removed in Task 6.  fail-under starts lenient and rises as the core grows.
+fail-under = 0
+ignore-init-method = true
+ignore-module = false
+ignore-private = true
+ignore-magic = true
+verbose = 1
