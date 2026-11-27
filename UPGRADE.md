@@ -13,7 +13,7 @@ replacements exist). The work is done in this order; each step must leave the pr
 | 1 | Task 5 | Minimal QEMU plugin tracer (x86_64) — **done** | Task 3 |
 | 2 | Task 2 | Compare the plugin's traces with the legacy capture — **done** | Task 5 |
 | 3 | Stage 0 | Baseline, golden traces, repo hygiene, CI (Tasks 8–9) — **done** | — |
-| 4 | Stage 1 | **Core**: full QEMU plugin tracer (1A), Wine path for Windows (1B), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) | 0 |
+| 4 | Stage 1 | **Core**: full QEMU plugin tracer (1A), Wine path for Windows (1B), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) — **split into Tasks 10–17** | 0 |
 | 5 | Task 7 | Port the remaining Python 2 code that is kept: angr tracer, concrete executor (on `qira.core`), IDA plugin, test scripts | Stage 1 |
 | 6 | Stage 2 | **Server**: FastAPI + pydantic, click CLI, pydantic-settings/.env, WebSocket streaming, Docker; a temporary Socket.IO adapter keeps the current `web/` UI working | 1 |
 | 7 | Task 6 | **Remove the legacy code** (everything but `web/`) | Stage 2, Task 7 |
@@ -70,11 +70,12 @@ devenv shell).
 The order is the table at the top of this file. Tasks 1–3, 5 and **Stage 0** (Tasks 8–9) are done
 and merged into `develop`. Next:
 
-1. **Stage 1 — Core** (§3). Stage 1A continues from Task 5 (other architectures, `R` records,
-   kernel writes, fork/replay, `meta.json`, library `mmap`s in `_base`, syscall-name resolution,
-   `_env`, per-run `_asm`), then the Wine path (1B), the qiradb build + conformance suite (1C), the
-   Python 3 core package (1D), and multithreaded programs (1E). The Stage 1A work list is confirmed
-   by the Task 2 data (the known gaps above).
+1. **Stage 1 — Core** (§3), now split into **Tasks 10–17** in the queue — start with **Task 10**
+   (core foundation); recommended order 10 → 11 → 13 → 14 → 12 → 15 → 16 → 17. These cover the full
+   plugin tracer (1A: `R` records, kernel writes, `meta.json`, library `_base`, syscall names,
+   `_env`, per-run `_asm`, multi-arch, fork/replay), the Wine path (1B), the qiradb build +
+   conformance suite (1C), the Python 3 core package (1D) and multithreaded programs (1E). The
+   Stage 1A work list is confirmed by the Task 2 data (the known gaps).
 2. After Stage 1, **Task 7** ports the Python 2 code that is kept (angr tracer, concrete executor,
    IDA plugin, test scripts); it must be done before Task 6.
 
@@ -157,13 +158,23 @@ removed from this list; their reports stay in `docs/tasks/`.
 
 | # | Task | Branch | Needs in `develop` | Needs from the user first |
 |---|------|--------|--------------------|---------------------------|
+| 10 | [ ] Stage 1D core foundation: `src/qira/core` spine (`log`/`arch`/`models`+meta.json/`config`/`db`/`tracers`) and a minimal `qira trace` CLI over the existing x86_64 plugin | `feature/core-foundation` | Stage 0 | — |
+| 11 | [ ] Stage 1A x86_64 trace fidelity: per-run `_asm`, full `W`, kernel-write `S`, syscall names + `_syscalls.jsonl`, `_env`, interpreter/mmap `_base`, `R` records; refresh `golden/loop` | `feature/tracer-x86-records` | Task 10 | — |
+| 12 | [ ] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc; CMake/Meson build; widen Docker `QEMU_TARGETS`; per-arch golden fixtures | `feature/tracer-multiarch` | Tasks 10, 11 | Optionally add cross-compilers to `devenv.nix` (else use the committed `tests_manual/` ELFs) |
+| 13 | [ ] Stage 1C qiradb wheel + conformance suite (`qiradb/tests/`) + benchmarks; `core/db.py` reads `meta.json` | `feature/qiradb-conformance` | Task 10 | Build/run the Docker wheel stage with podman (user-only) |
+| 14 | [ ] Stage 1D core package — rest: `binary`/`program`/`trace`/`analysis`/`static`; full `qira trace` | `feature/core-rest` | Tasks 10, 11 | — |
+| 15 | [ ] Stage 1A fork-at-clnum replay (`parent`/`start_clnum`/`id`, syscall filter, `_mods`, write APIs) + guest `fork()` | `feature/tracer-fork` | Tasks 11, 14 | — |
+| 16 | [ ] Stage 1E multithreaded programs: per-vCPU plugin, `_threads.jsonl`/`_tidmap`, per-thread qiradb, core `ThreadInfo` | `feature/threads` | Tasks 11, 13, 14 | — |
+| 17 | [ ] Stage 1B Windows pt 1 — Wine-under-QEMU spike (go/no-go) + PE module tracking | `feature/wine-spike` | Tasks 12, 14 | — |
 | 7 | [ ] Port the remaining Python 2 code that is kept (angr tracer, concrete executor, IDA plugin, test scripts) to Python 3 | `feature/py3-residual` | Stage 1 | Enter the devenv shell once if `devenv.nix` gains `bap` (step 4) |
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-Tasks 2, 8 and 9 (Stage 0) are done; their reports are in `docs/tasks/`. **Stage 1** (§3) is next;
-Stage 2 follows, and Task 7 comes between Stage 1 and Task 6 (see the order at the top). Run one
-task per session.
+Tasks 2, 8 and 9 (Stage 0) are done; their reports are in `docs/tasks/`. **Stage 1** (§3) is next,
+split into **Tasks 10–17** — start with **Task 10** (core foundation); the recommended order is
+10 → 11 → 13 → 14 → 12 → 15 → 16 → 17 (dependencies are in the "Needs in `develop`" column). Stage 2
+follows, and Task 7 comes between Stage 1 and Task 6 (see the order at the top). Run one task per
+session.
 
 ### Rules for every task
 
@@ -237,6 +248,167 @@ The legacy build (Ubuntu 16.04, Python 2.7, geohot QEMU fork) runs in podman. On
   arguments, which files to copy where).
 
 ---
+
+### Stage 1 tasks (10–17)
+
+Stage 1 (§3) is split into the tasks below. The §3 sub-sections (1A–1E) remain the **design
+reference**; each task implements a slice of them and is sized for one session. Recommended order:
+10 → 11 → 13 → 14 → 12 → 15 → 16 → 17. Tasks 11–17 are kept short here and are expanded (by
+`plan-steward`) when picked up; §3 holds their detail.
+
+### Task 10 — Stage 1D: core foundation (`src/qira/core` spine + `qira trace` CLI)
+
+**Branch:** `feature/core-foundation` · **Report:** `docs/tasks/10-core-foundation.md` · **§3:** 1D (part)
+
+**When:** first Stage 1 task; needs only Stage 0 in `develop`. Rule 8 (stay out of the staged plan)
+is relaxed for the `qira.core` + click work this task introduces, as it is for Task 7.
+
+**Goal:** a minimal `src/qira/core` spine that drives the **existing** x86_64 plugin and reads its
+trace through new code — a testable end-to-end slice — **without** porting analysis/static/program
+(Task 14) and **without** changing the plugin C (Tasks 11–12).
+
+**Steps**
+1. `core/log.py` — port `middleware/qira_log.py`: `read_log`/`write_log`/`get_log_length`/
+   `flag_to_type` (24-byte `QQII`; reconcile the flags with the C++ `get_type_from_flags`, incl.
+   `IS_SYSCALL 0x08000000`), plus `_mods` read/write and **meta.json** read/write helpers.
+2. `core/arch.py` — a frozen `Arch` dataclass that **unifies the four scattered arch sources**
+   (`middleware/arch.py` register lists, `qira_program.identify_program` e_machine map,
+   `static2/loader.get_arch`, `static2/model.CsInsn` capstone modes): fields `name, register_names,
+   register_size, big_endian, call_mnemonics, qemu_target, capstone_arch, capstone_mode, e_machine`.
+   **No runtime mutation** — distinct instances for `mips`/`mipsel` and arm/aarch64 LE/BE (replaces
+   `arch.MIPSREGS[2:-1]=…`/`arch.ARMREGS[2]=…`); keep the `None` register pads. `by_name`/`by_e_machine`
+   registries; resolve the `"x86-64"` vs `"x86_64"` naming clash.
+3. `core/models.py` — pydantic models shared with the API (Stage 2): `Change, RegisterSnapshot,
+   MemoryBlock, Syscall, PageMap, Instruction, TraceInfo, ArchInfo, BinaryInfo, TraceMeta`
+   (`format_version, tracer, arch, register_names, register_size, big_endian, binary_path,
+   binary_sha1, parent_id, start_clnum, qemu_version`).
+4. `qira/config.py` — a plain settings dataclass carrying the `QIRA_*` paths/flags from
+   `middleware/qira_config.py`, built from env; no global mutation (pydantic-settings is Stage 2).
+5. `core/db.py` — a thin wrapper over `qira.legacy.qiradb.PyTrace` that takes register
+   size/count/endianness from **meta.json** (fallback to `core/arch.py` when absent). Full
+   conformance is Task 13.
+6. `core/tracers/base.py` — `TracerBackend` ABC (`build_command`, `start`, `fork_at`).
+   `core/tracers/qemu_plugin.py` — reproduces `qira_program.plugin_command` (`qemu-x86_64 -plugin
+   libqira.so,dir=,run=,asm=[,tracelibs=on] BIN ARGS`) via `asyncio`/`subprocess`, and **writes
+   `<id>.meta.json`** after the run. No plugin C change.
+7. `cli` — a click `qira trace BINARY [ARGS]...` command (`--trace-dir`, `--asm`) driving the
+   qemu_plugin backend for x86_64; add the console entry point.
+
+**Verification** (unit: log round-trip, arch descriptors — no mutation, e_machine + capstone mapping,
+`mips`≠`mipsel` —, model validation, config-from-env; functional, devenv shell: `qira trace
+tests/fixtures/bin/loop` writes a trace + `meta.json`, and `core/db` opens it **via meta.json** and
+returns registers/memory/instructions matching `tests/fixtures/golden/loop/queries.json`). Reuse
+`tests/compare_traces.py` (`export_queries`, `load_trace`) and `tests/conftest.py` `wait_for_update`.
+
+**Done when:** `qira trace tests/fixtures/bin/loop` produces a trace + meta.json that `qira.core`
+opens and queries; unit tests pass; `uv run pytest` stays green; the report maps criteria → tests.
+
+### Task 11 — Stage 1A: x86_64 trace fidelity
+
+**Branch:** `feature/tracer-x86-records` · **Report:** `docs/tasks/11-tracer-x86-records.md` · **§3:** 1A (part)
+
+**When:** after Task 10 (meta.json model + `core/log`). **Goal:** bring the x86_64 plugin trace to
+parity with the legacy capture. **Steps** (implements §3 1A rows): per-run `<id>_asm` (drop the
+shared append file); full `W` (flags/segments or the complete register set); kernel-write `S` via
+`vcpu_syscall_ret` + `qemu_plugin_read_memory_vaddr` + a per-syscall buffer table; full syscall
+name/arg resolution + `<id>_syscalls.jsonl`; `<id>_env`; `<id>_base` from the interpreter and tracked
+mmaps; emit the `meta.json` from the plugin; `R` records derived from capstone (`regs_access`) in the
+core. Still x86_64, single-vCPU, no fork. **Verification:** re-capture `tests/fixtures/golden/loop/`
+and **invert the gap assertions** in `tests/functional/test_compare_traces_capture.py`
+(`R == 0` → present, "unresolved"/"missing"/`not has_env` → resolved); compare against
+`samples/legacy/` with `tests/compare_traces.py`. **Done when:** the golden `loop` trace carries R
+records, full W, resolved syscall names, library `_base`, `_env` and a populated `_asm`, and the
+inverted acceptance tests pass.
+
+### Task 12 — Stage 1A: multi-architecture tracer
+
+**Branch:** `feature/tracer-multiarch` · **Report:** `docs/tasks/12-tracer-multiarch.md` · **§3:** 1A (part)
+
+**When:** after Tasks 10, 11. **Goal:** trace i386, arm (armel/armhf), aarch64, mips/mipsel, ppc (and
+riscv64 as a cheap extra). **Steps** (implements §3 1A "Architectures"/"Build"): make the plugin's
+register/arch layout **data-driven** (remove the hardcoded `X64_BY_INDEX`; map QEMU `target_name` +
+gdb register names → the `core/arch.py` index); drop the hard x86_64 reject; add a `CMakeLists.txt`/
+Meson build; widen Docker `QEMU_TARGETS`; capture per-arch golden fixtures from the committed
+`tests_manual/` ELFs (`arm-*`, `busybox-mips`, `busybox-i686`) with `compare_traces.py export --arch`.
+**Needs from the user:** optionally add cross-compilers to `devenv.nix` for fresh binaries; otherwise
+use the committed ELFs (the dev shell already has plugin-enabled `qemu-user` for every arch). **Done
+when:** plugin traces of at least arm, aarch64 and mips give the expected instruction sequence, and
+their golden fixtures + `test_golden.py` cases pass.
+
+### Task 13 — Stage 1C: qiradb wheel build + conformance suite
+
+**Branch:** `feature/qiradb-conformance` · **Report:** `docs/tasks/13-qiradb-conformance.md` · **§3:** 1C
+
+**When:** any time after Task 10. **Goal:** a reproducible qiradb wheel and a conformance suite that
+is the contract for any later backend (Stage 4 Rust). **Steps** (implements §3 1C; the C++ compile
+fixes are already in): add a Docker/CI **wheel build** for qiradb (stay on setuptools+Cython — the
+smaller diff — or scikit-build-core for a standalone wheel); author `qiradb/tests/` seeded by
+`tests/unit/test_qiradb.py` and the golden logs (`get_min/maxclnum`, `did_update` while growing,
+`get_pmaps`, `fetch_registers`, `fetch_memory` valid-mask, `fetch_changes_by_clnum`,
+`fetch_clnums_by_address_and_type` limits/ranges) + synthetic logs via `core/log.py`; add
+`pytest-benchmark` and `Hypothesis` to the uv `dev` group and a benchmark; finalise `core/db.py`
+reading `meta.json`. **Done when:** the wheel builds in Docker/CI on Python 3.12+ and the conformance
+suite (+benchmarks) passes.
+
+### Task 14 — Stage 1D: core package — rest
+
+**Branch:** `feature/core-rest` · **Report:** `docs/tasks/14-core-rest.md` · **§3:** 1D
+
+**When:** after Tasks 10, 11. **Goal:** finish the `src/qira/core` port so the core can trace and
+answer queries without the web stack. **Steps** (implements the rest of the §3 1D table):
+`core/binary.py` (port `identify_program`; LIEF for PE/Mach-O; `BinaryInfo`); `core/program.py` +
+`core/trace.py` (**no threads in constructors**, explicit `TraceStore(path)`, fix the
+`qira_asm_file` ordering bug); `core/analysis.py` (port `qira_analysis` — mind PIL and the
+x86/arm-specific `analyse_calls`); `core/static/` (port `static2`, unify the duplicate e_machine map
+into `core/arch.py`, replace the dead pickle cache with JSON/SQLite under the configured dir); wire
+the qemu_plugin backend and complete `qira trace`. **Done when:** a Python REPL opens a trace with
+`qira.core` and gets registers/memory/instructions/strace, and unit tests for arch detection,
+analysis and static pass on the golden fixtures.
+
+### Task 15 — Stage 1A: fork-at-clnum replay
+
+**Branch:** `feature/tracer-fork` · **Report:** `docs/tasks/15-tracer-fork.md` · **§3:** 1A (fork)
+
+**When:** after Tasks 11 and 14. **Goal:** restore fork/replay on the plugin tracer (the middleware
+path currently raises `NotImplementedError`). **Steps** (implements the §3 1A fork/replay rows):
+plugin args `parent=`/`start_clnum=`/`id=`; replay as a deterministic re-run using the QEMU ≥ 11.0
+syscall filter to return the parent's recorded results and the kernel-written buffers until
+`start_clnum`, then apply `<id>_mods` with the register/memory write APIs (≥ 10.1); handle guest
+`fork()`/`clone` returning 0 in the child (new log, `parent_id` set); add the fork plumbing to the
+qemu_plugin backend / core. **Verification:** fork-at-clnum on `tests_auto/source-autogen/forktest.c`
+and on a modified-register case. **Done when:** `forktest` forks at a chosen clnum and the child
+trace diverges correctly; a changed-register replay is reflected.
+
+### Task 16 — Stage 1E: multithreaded programs
+
+**Branch:** `feature/threads` · **Report:** `docs/tasks/16-threads.md` · **§3:** 1E
+
+**When:** after Tasks 11, 13, 14 (single-thread path solid; qiradb conformance in place). **Goal:**
+a trace of a multithreaded program shows which thread ran each instruction, when threads were
+created/exited, and the core can follow one thread. **Steps** (implements the §3 1E table): convert
+the plugin's global state (`clnum`, `count`, `prev_reg[]`, `sc_num/sc_a[]`, `regs[]`) to **per-vCPU
+scoreboards** with an atomic clnum and a single write lock; map vCPU → guest TID from `clone`/`clone3`
+and `vcpu_init`; add `<id>_threads.jsonl` + `<id>_tidmap` and `meta.json` `format_version` 2 /
+`threads: true`; extend qiradb with per-thread register history + `get_threads`/`fetch_tid`/`tid`
+filters (+ conformance); add `core/models.ThreadInfo` and thread listing in `core/trace.py`.
+**Verification:** a functional test tracing `tests_manual/thread_test.c` (or a new
+`source-autogen/threads.c`) — thread count, each spawn clnum matches a `clone` return in `_strace`,
+per-thread register values; Hypothesis round-trips for the `_tidmap`/`_threads.jsonl` reader/writer.
+**Done when:** the functional test passes on x86_64 (the API/UI parts are Stage 2/3).
+
+### Task 17 — Stage 1B: Windows part 1 — Wine under the QEMU plugin (spike)
+
+**Branch:** `feature/wine-spike` · **Report:** `docs/tasks/17-wine-spike.md` · **§3:** 1B
+
+**When:** after Tasks 12 and 14. **Goal:** a **time-boxed go/no-go** on tracing Windows binaries by
+running them under Wine inside `qemu-*` with the plugin. **Steps** (implements §3 1B): run
+`qemu-x86_64 -plugin libqira.so,… wine64 fibonacci64.exe` (and the 32-bit path); **go** if
+`tests_manual/windows/fibonacci{32,64}.exe` / `paris.exe` run to completion and the core can query
+the trace, **no-go** → keep PE view-only and defer to Stage 5. On go: PE module tracking from the
+openat/mmap tracking (LIEF for sections/entry/exports); trace only the main PE module by default;
+`meta.json` `os: "windows"` + `image_base` + module list. **Done when:** either `qira trace
+tests_manual/windows/fibonacci64.exe` produces a trace whose instructions are in the PE image, or the
+report records a no-go with evidence and routes Windows to Stage 5.
 
 ### Task 7 — Port the remaining Python 2 code (angr tracer, concrete executor, IDA plugin, test scripts)
 
@@ -553,6 +725,10 @@ replacements land, Task 6):
 
 **Goal:** a modern tracer and a Python 3 core library that can trace a binary and answer queries,
 with no web stack involved.
+
+> This section is the **design reference**. The actionable, one-session units are **Tasks 10–17** in
+> the [Task queue](#task-queue-debian-13-track): 1D → Tasks 10 (foundation) + 14 (rest); 1A →
+> Tasks 11 (x86_64 fidelity) + 12 (multi-arch) + 15 (fork); 1C → Task 13; 1E → Task 16; 1B → Task 17.
 
 ### 1A. QEMU TCG plugin tracer (`tracers/qemu-plugin/`)
 
