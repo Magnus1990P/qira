@@ -11,8 +11,8 @@ replacements exist). The work is done in this order; each step must leave the pr
 | Order | Step | Scope | Depends on |
 |-------|------|-------|------------|
 | 1 | Task 5 | Minimal QEMU plugin tracer (x86_64) — **done** | Task 3 |
-| 2 | Task 2 | Compare the plugin's traces with the legacy capture | Task 5 |
-| 3 | Stage 0 | Baseline, golden traces, repo hygiene, CI (Tasks 8–9) | — |
+| 2 | Task 2 | Compare the plugin's traces with the legacy capture — **done** | Task 5 |
+| 3 | Stage 0 | Baseline, golden traces, repo hygiene, CI (Tasks 8–9) — **done** | — |
 | 4 | Stage 1 | **Core**: full QEMU plugin tracer (1A), Wine path for Windows (1B), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) | 0 |
 | 5 | Task 7 | Port the remaining Python 2 code that is kept: angr tracer, concrete executor (on `qira.core`), IDA plugin, test scripts | Stage 1 |
 | 6 | Stage 2 | **Server**: FastAPI + pydantic, click CLI, pydantic-settings/.env, WebSocket streaming, Docker; a temporary Socket.IO adapter keeps the current `web/` UI working | 1 |
@@ -33,11 +33,11 @@ modernization of qiradb, debugger integrations, other tracers and reverse-engine
 are listed in [TODO.md](TODO.md).
 
 Tasks are listed in the [Task queue](#task-queue-debian-13-track); stages have their own sections
-(§2–§7). Tasks 1, 3 and 5 are done.
+(§2–§7). Tasks 1, 2, 3, 5, 8 and 9 are done — **Stage 0 is complete**; **Stage 1** is next.
 
 ---
 
-## Status, open issues and assumptions (updated 2026-11-15)
+## Status, open issues and assumptions (updated 2026-11-27)
 
 ### Done so far
 
@@ -55,26 +55,34 @@ All merged into `develop`. Details and verification are in the task reports.
 | Task 5: QEMU plugin tracer | `feature/qemu-plugin-tracer` | `tracers/qemu-plugin/qira.c` (`libqira.so`) traces x86_64 live in upstream QEMU 11.1.2; the middleware (`qira_program`) runs `qemu-x86_64 -plugin …` and the legacy UI works unchanged. Its `(clnum, pc, size)` sequence for `loop` equals `samples/legacy/0`. Writes trace/asm paths from plugin args, which **fixes I1**. No `R` records, fewer `W`/`L`, no kernel writes/fork yet (Stage 1A). ~324k insn/s. [Report](docs/tasks/5-qemu-plugin-tracer.md). |
 | Testing levels | `feature/testing-and-tooling` | Every test is marked `unit`, `functional` or `ui` (`--strict-markers`); `pytest-cov` added; see [Testing strategy](#testing-strategy). geckodriver comes from the devenv shell (nixpkgs) instead of a Selenium Manager download. |
 | Docker | `feature/testing-and-tooling` | `docker/Dockerfile` builds the Python 3 port with upstream QEMU 11.1.3 + `libqira.so` on `debian:13` (default) and `ubuntu:26.04`; `docker/build.sh`, `docker/test.sh`. Linted with hadolint; **not built yet** (Claude cannot run podman). |
-| Agents | `feature/testing-and-tooling` | `.claude/agents/`: `shelfware-auditor`, `cleanup-steward`, `test-author`, `trace-verifier`, `plan-steward` ([docs/ai-tooling.md](docs/ai-tooling.md)). |
+| Agents | `feature/testing-and-tooling`, `feature/stage0-ci` | `.claude/agents/`: `shelfware-auditor`, `cleanup-steward`, `test-author`, `trace-verifier`, `plan-steward`, `docs-author` ([docs/ai-tooling.md](docs/ai-tooling.md)). |
+| Task 2: trace comparison | `feature/trace-compare-loop` | `tests/compare_traces.py` diffs two trace dirs; the plugin reproduces `loop`'s main-binary instruction stream **exactly** (149 `I` records, identical normalised sequence). Every other difference vs `samples/legacy/` is expected (libc/QEMU version, ASLR, paths) or a known Stage 1A gap (`R` records, full `W`, library `_base`, syscall names, `_env`, `_asm`); no port bug. [Report](docs/tasks/2-trace-compare-loop.md). |
+| Task 8: Stage 0 CI & packaging | `feature/stage0-ci` | ruff (lint+format) + mypy + pre-commit gates; GitHub Actions (`.github/workflows/ci.yml`) replacing Travis; the suite moved to `tests/{unit,functional,ui}/`. [Report](docs/tasks/8-stage0-ci.md). |
+| Task 9: Stage 0 golden fixtures | `feature/stage0-ci` | `compare_traces.py export` (JSON query export); committed golden fixtures for `loop` (plugin capture) and `hello_trace` (i386) under `tests/fixtures/golden/`, checked by `tests/functional/test_golden.py`. Autogen binaries blocked on Task 7 / podman. [Report](docs/tasks/9-stage0-golden.md). |
+| docs-author agent | `feature/stage0-ci` | Agent + opt-in `docs` dep group (mkdocs + mkdocstrings + interrogate) that autogenerates the `src/qira` API reference and tracks docstring coverage; `mkdocs.yml` + `docs/` scaffold. |
 
-Tests: `uv run pytest` → 42 passed (`-m unit` 23, `-m functional` 19, of which `-m ui` 1). `./qira` traces x86_64 binaries live again with the
-plugin (build it with `make -C tracers/qemu-plugin` in the devenv shell). Next on the critical path:
-compare the plugin's trace against the legacy capture (Task 2), then the staged plan.
+Tests: `uv run pytest` → 60 passed (`-m unit` 36, `-m functional` 24, of which `-m ui` 1). `./qira`
+traces x86_64 binaries live with the plugin (build it with `make -C tracers/qemu-plugin` in the
+devenv shell).
 
 ### What is next
 
-The order is the table at the top of this file. Task 5 (plugin tracer) is done and merged into
-`develop`. Next:
+The order is the table at the top of this file. Tasks 1–3, 5 and **Stage 0** (Tasks 8–9) are done
+and merged into `develop`. Next:
 
-1. **Task 2** — compare the plugin's trace of `loop` with `samples/legacy/` and list the
-   differences. The plugin captures with `QIRA_TRACE_DIR=samples/port ./qira …`; the podman copy of
-   the legacy tracer is optional.
-2. Then Stage 0 and Stage 1; Stage 1A continues from Task 5 (other architectures, `R` records,
-   kernel writes, fork/replay, `meta.json`).
-3. After Stage 1, **Task 7** ports the Python 2 code that is kept (angr tracer, concrete executor,
+1. **Stage 1 — Core** (§3). Stage 1A continues from Task 5 (other architectures, `R` records,
+   kernel writes, fork/replay, `meta.json`, library `mmap`s in `_base`, syscall-name resolution,
+   `_env`, per-run `_asm`), then the Wine path (1B), the qiradb build + conformance suite (1C), the
+   Python 3 core package (1D), and multithreaded programs (1E). The Stage 1A work list is confirmed
+   by the Task 2 data (the known gaps above).
+2. After Stage 1, **Task 7** ports the Python 2 code that is kept (angr tracer, concrete executor,
    IDA plugin, test scripts); it must be done before Task 6.
 
 The tracer decision (QEMU TCG plugin, QEMU 11.1.x) was signed off by the user on 2026-11-15.
+
+Stage 0 left two things to pick up later (not blockers): the libc-matched **legacy** golden captures
+and the autogen binaries (`forktest/heaptest/test64/echo`) need Task 7 (`autogen.py`) or a user
+podman capture; and `tests/load_page.js` is an unreferenced orphan to confirm or drop.
 
 
 ### Open issues
@@ -149,15 +157,13 @@ removed from this list; their reports stay in `docs/tasks/`.
 
 | # | Task | Branch | Needs in `develop` | Needs from the user first |
 |---|------|--------|--------------------|---------------------------|
-| 2 | [x] Compare the plugin's traces of `tests/fixtures/bin/loop` with `samples/legacy/` and list the differences ([report](docs/tasks/2-trace-compare-loop.md)) | `feature/trace-compare-loop` | Task 5 | — (the podman copy of the legacy tracer is optional) |
-| 8 | [x] Stage 0 CI and packaging: ruff + mypy + pre-commit, GitHub Actions (replacing Travis), `tests/{unit,functional,ui}` layout ([report](docs/tasks/8-stage0-ci.md)) | `feature/stage0-ci` | Task 5 | Enable GitHub Actions for the repo |
-| 9 | [x] Stage 0 golden fixtures: reference traces + JSON query exports for `loop` + `hello_trace` ([report](docs/tasks/9-stage0-golden.md); landed on `feature/stage0-ci` with Task 8) | `feature/stage0-ci` | Task 2, Task 8 | Capture the legacy reference / autogen binaries with podman — still open (Task 7) |
 | 7 | [ ] Port the remaining Python 2 code that is kept (angr tracer, concrete executor, IDA plugin, test scripts) to Python 3 | `feature/py3-residual` | Stage 1 | Enter the devenv shell once if `devenv.nix` gains `bap` (step 4) |
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-Tasks 2, 8 and 9 (Stage 0) are done; **Stage 1** is next. Stages 1–2 then follow, and Task 7
-comes between Stage 1 and Task 6 (see the order at the top). Run one task per session.
+Tasks 2, 8 and 9 (Stage 0) are done; their reports are in `docs/tasks/`. **Stage 1** (§3) is next;
+Stage 2 follows, and Task 7 comes between Stage 1 and Task 6 (see the order at the top). Run one
+task per session.
 
 ### Rules for every task
 
@@ -231,120 +237,6 @@ The legacy build (Ubuntu 16.04, Python 2.7, geohot QEMU fork) runs in podman. On
   arguments, which files to copy where).
 
 ---
-
-### Task 2 — Compare the port's trace of `loop` with the legacy capture
-
-**Branch:** `feature/trace-compare-loop` · **Report:** `docs/tasks/2-trace-compare-loop.md`
-
-**Goal:** a list of every difference between a trace of `tests/fixtures/bin/loop` taken with the
-Python 3 middleware and the plugin tracer (Task 5) and `samples/legacy/`, each one explained as
-expected (libc, QEMU version, paths) or as a bug in the port or the plugin.
-
-**Tracer:** use the plugin tracer from Task 5 (the "port" capture). Optionally, the user also copies
-the legacy binary from the image, to separate tracer differences from libc differences (the
-geohot QEMU fork does not build on Debian 13):
-
-```bash
-cd ~/src/qira
-mkdir -p tracers/qemu/qemu/x86_64-linux-user samples/sysroot-xenial/lib
-podman create --name qira-legacy-cp qira-legacy
-podman cp qira-legacy-cp:/qira/tracers/qemu/qemu/x86_64-linux-user/qemu-x86_64 \
-          tracers/qemu/qemu/x86_64-linux-user/qemu-x86_64
-# optional, gives the same libc as the legacy capture:
-podman cp qira-legacy-cp:/lib/x86_64-linux-gnu samples/sysroot-xenial/lib/
-podman cp qira-legacy-cp:/lib64 samples/sysroot-xenial/lib64
-podman rm qira-legacy-cp
-```
-
-After that `tracers/qemu/qemu/x86_64-linux-user/qemu-x86_64` exists. Without it, compare only the
-plugin capture; say so in the report.
-
-**Steps**
-
-1. If the legacy binary was copied: `ldd` it (it was linked on Ubuntu 16.04; list missing
-   libraries) and check that it runs `tests/fixtures/bin/loop` on its own.
-2. Capture with the port into its own folder (never `samples/legacy/`): with the plugin tracer,
-   `QIRA_TRACE_DIR=samples/port timeout 60 ./qira --web-port 3012 --socat-port 4010 tests/fixtures/bin/loop > samples/port-console.log 2>&1`
-   (stop earlier once the trace stops growing, if that is easy to detect). The legacy binary
-   always writes to `/tmp/qira_logs/` and `/tmp/qira_asm` (issue I1); copy those after a capture
-   with it.
-   The legacy `_base` also lists `/tmp/qira_logs/0_env` as a mapping, so loading a copied trace
-   from another folder misses that one region. If the sysroot was provided and the port can pass an
-   ld prefix to QEMU (`-L` / `QEMU_LD_PREFIX`; see how `qira_program.py` uses `libs/` from
-   `fetchlibs.sh`), take a second capture with it in `samples/port-xenial/`. That one should match
-   the legacy capture closely, the first one shows the effect of Debian 13's libc.
-3. Read side: load `samples/legacy/0` with the ported qiradb and `qira_log` and check the numbers
-   against `samples/loop-console.log` (max clnum, names found, base addresses).
-4. Write `tests/compare_traces.py <dirA> <dirB>` (kept for later stages) that compares:
-   `logstate` header fields; record counts per type (`I`/`L`/`S`/`R`/`W`, syscall flag);
-   the instruction sequence of the main binary (pc per clnum, normalised by module base from
-   `_base`); register values and memory writes at matched instructions; the syscall list from
-   `_strace` (names, arguments with pointers normalised, return values); the module list in
-   `_base`; `_env`. Output a readable summary plus the first N differing records per category.
-5. Classify each difference: expected (ASLR/base addresses, pid, container paths `/qira/…` vs host
-   paths, libc version, environment/hostname) or caused by the port (different arguments or
-   environment passed to QEMU, parsing differences, wrong `_base`/strace handling). For the second
-   kind, fix it on this branch if it is small and clearly a port bug, otherwise list it as an issue.
-
-**Done when:** the report has a differences table (category, legacy, port, cause, expected?) for
-each capture, the script is committed, and every "caused by the port" item is fixed or listed.
-
-### Task 8 — Stage 0: CI and packaging
-
-**Branch:** `feature/stage0-ci` · **Report:** `docs/tasks/8-stage0-ci.md`
-
-**When:** after Task 2. This is the automatable half of Stage 0 (§2 item 2–3); it needs nothing
-from the user except enabling GitHub Actions. The golden fixtures (Task 9) are tracked separately
-because they depend on a user-only capture.
-
-**Goal:** lint, type-check and format gates run locally and in CI, and the test tree is in its
-Stage 0 layout.
-
-**Steps**
-
-1. **Lint/type/format.** Add ruff (lint + format), mypy (on `src/qira`), and pre-commit wired
-   through devenv's `git-hooks` (`devenv.nix`). Add the tools to the uv `dev` group. Fix or
-   explicitly ignore the findings on the current tree; do not loosen rules silently.
-2. **Test layout.** Move the suite from `tests/` to `tests/{unit,functional,ui}/` with
-   `tests/fixtures/`, keeping the `unit`/`functional`/`ui` markers (`--strict-markers`). Update
-   imports and `pyproject.toml`/`pytest` config. `uv run pytest -m unit` and the full run must still
-   pass.
-3. **CI.** A GitHub Actions workflow that replaces `.travis.yml`: lint + mypy, `uv run pytest
-   -m unit` and `-m functional`, the `ui` level where Firefox is available, a coverage threshold on
-   `src/qira`, and `docker/test.sh` for the images. CI may use plain uv or `devenv test`.
-
-**Done when:** ruff/mypy/pre-commit run clean (or with documented ignores), the tests live under
-`tests/` and still pass at every marker, the Actions workflow is committed and green, and the
-report records the commands and the coverage number.
-
-### Task 9 — Stage 0: golden fixtures
-
-**Branch:** `feature/stage0-golden` · **Report:** `docs/tasks/9-stage0-golden.md`
-
-**When:** after Task 2 (which produces `compare_traces.py`) and Task 8 (which creates the
-`tests/fixtures/` layout). **Partly blocked on the user:** the legacy reference capture runs only
-in the `qira-legacy` podman image (A5, rule 5), and `tests_auto/autogen.py` has not run since
-Task 1 — it is only ported in Task 7. If the autogen binaries are not available yet, capture the
-fixtures that are and list the rest as blocked.
-
-**Goal:** committed golden fixtures that let later stages prove the new stack matches the old one
-without the legacy code.
-
-**Steps**
-
-1. Capture reference traces for `tests/fixtures/bin/loop`, `tests/fixtures/bin/hello_trace` and the
-   autogen selection (loop, forktest, heaptest, test64, echo) into
-   `tests/fixtures/golden/<name>/` with the log, `_strace`, `_base` and asm.
-2. Export query results (registers/memory at selected clnums) as JSON next to each fixture, so a
-   later stage can compare without the old code.
-3. Add a functional test that loads each golden fixture and checks the exported JSON with
-   `compare_traces.py` (Task 2).
-4. For any fixture that needs the legacy podman capture, stop and list exactly what the user must
-   capture (binary, arguments, which files to copy where), as in [Legacy reference](#legacy-reference-podman-image-qira-legacy).
-
-**Done when:** the fixtures and their JSON exports are committed under `tests/fixtures/golden/`, the
-comparison test passes against them, and the report lists each fixture with its source (port
-capture or user podman capture) and any still blocked.
 
 ### Task 7 — Port the remaining Python 2 code (angr tracer, concrete executor, IDA plugin, test scripts)
 
@@ -623,29 +515,25 @@ already removed in Task 8). `web/` goes in **Stage 3**, together with Stage 2's 
 
 ---
 
-## 2. Stage 0 — Baseline and repo hygiene
+## 2. Stage 0 — Baseline and repo hygiene — **done**
 
-**Goal:** be able to prove that the new stack produces the same results as the old one.
+**Goal (met):** be able to prove that the new stack produces the same results as the old one.
 
-Actionable breakdown in the task queue: **Task 8** (CI and packaging) and **Task 9** (golden
-fixtures).
+Done in **Task 8** ([report](docs/tasks/8-stage0-ci.md)) and **Task 9**
+([report](docs/tasks/9-stage0-golden.md)); see also "Done so far" above:
 
-1. **Golden traces.** The legacy image exists as podman `qira-legacy` (built from
-   `docker/Dockerfile` at commit `862c3aa`, ubuntu:16.04, old QEMU fork; see [Legacy reference](#legacy-reference-podman-image-qira-legacy)).
-   A first capture of `loop` is in `samples/legacy/` (local only). Capture reference traces for `tests/fixtures/bin/loop`, `tests/fixtures/bin/hello_trace`
-   and a selection of `tests_auto/source-autogen/*.c` (loop, forktest, heaptest, test64, echo).
-   Store them in `tests/fixtures/golden/<name>/` with the log, `_strace`, `_base` and asm.
-   Also export query results (registers/memory at selected clnums) as JSON, so later stages can
-   compare without the old code.
-2. **Packaging.** `pyproject.toml` (Python ≥ 3.12, uv) and pytest were done in Task 1, the devenv
-   shell after it, a Selenium UI test with the UI fix, the test levels and coverage
-   ([Testing strategy](#testing-strategy)) after that. Remaining: ruff, mypy and pre-commit (devenv's `git-hooks` can run them), and a
-   GitHub Actions workflow (lint, test, Docker build) to replace Travis; CI may use plain uv or
-   `devenv test`.
-3. **Layout.** Create the new tree next to the old code. Started in the Task 1 follow-ups:
-   `src/qira/` is the top-level package and the legacy code is installed below it as `qira.legacy`
-   (mapped from `middleware/`, `static2/`, `web/` in `pyproject.toml`, without moving files).
-   New packages go next to it; legacy modules are deleted as their replacements land:
+* **CI and packaging** — ruff (lint+format) + mypy + pre-commit gates, GitHub Actions
+  (`.github/workflows/ci.yml`) replacing Travis, and the suite moved to `tests/{unit,functional,ui}/`.
+* **Golden fixtures** — `tests/compare_traces.py export` plus committed fixtures for `loop`
+  (plugin capture) and `hello_trace` (i386) under `tests/fixtures/golden/`, checked by
+  `tests/functional/test_golden.py`.
+
+Still open (not blockers, picked up later): the libc-matched **legacy** golden captures and the
+autogen binaries (`forktest/heaptest/test64/echo`) need Task 7 (`autogen.py`) or a user podman
+capture (see [Legacy reference](#legacy-reference-podman-image-qira-legacy)).
+
+The target package tree the remaining stages fill in (legacy modules are deleted as their
+replacements land, Task 6):
 
    ```
    src/qira/core/        # tracer drivers, log I/O, qiradb wrapper, analysis, static
@@ -658,8 +546,6 @@ fixtures).
    tests/                # pytest suites + fixtures
    docker/               # Dockerfile, compose
    ```
-
-**Done when:** golden fixtures are committed, `uv run pytest` runs (even with few tests), and CI is green.
 
 ---
 
