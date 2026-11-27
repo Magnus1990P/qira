@@ -29,6 +29,7 @@ the capture under test (e.g. ``samples/port``).
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import struct
@@ -36,7 +37,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 
-from qira.legacy import arch, qira_log
+from qira.legacy import arch, qira_log, qiradb
 
 # arch descriptor tables: [regname_list, regsize, is_big_endian, arch_name, ...]
 ARCHES = {
@@ -212,6 +213,94 @@ def register_file(changes, tregs):
             cur[2][nm] = data
   if cur is not None:
     yield cur
+
+
+# ---------------------------------------------------------------------------
+# JSON query export (golden fixtures, Task 9)
+# ---------------------------------------------------------------------------
+
+
+def _sp_index(names) -> int | None:
+  """Index of the stack-pointer register in an arch name list, or None."""
+  upper = [n.upper() if n else n for n in names]
+  for cand in ("RSP", "ESP", "SP"):
+    if cand in upper:
+      return upper.index(cand)
+  return None
+
+
+def _sample_clnums(lo: int, hi: int, n: int = 5) -> list[int]:
+  """Up to ``n`` clnums from ``lo``..``hi`` inclusive, evenly spaced, deterministic."""
+  if hi <= lo:
+    return [lo]
+  if hi - lo + 1 <= n:
+    return list(range(lo, hi + 1))
+  step = (hi - lo) / (n - 1)
+  return sorted({round(lo + i * step) for i in range(n)})
+
+
+def export_queries(
+  logpath: str,
+  trace_index: int = 0,
+  arch_name: str = "x86-64",
+  clnums: list[int] | None = None,
+  mem_bytes: int = 32,
+  timeout: float = 30.0,
+) -> dict:
+  """Export register/memory query results at selected clnums as a stable dict.
+
+  ``logpath`` is the trace log file itself (e.g. ``golden/loop/0`` or the
+  single-file ``fixtures/bin/hello_trace``) and ``trace_index`` its numeric id.
+  Reads it with the in-repo :class:`qira.legacy.qiradb.PyTrace` (the same reader
+  the web middleware uses), so the exported JSON is exactly what QIRA serves for
+  that capture.  Used to build the Task 9 golden fixtures: the committed JSON is
+  regenerated from the committed trace bytes and compared, which detects
+  reader/format regressions without needing the legacy code.
+
+  Values are hex strings.  A memory byte is ``"0xNN"`` when valid in the trace at
+  that clnum (qiradb sets bit ``0x100``) and ``null`` when it was never written.
+  """
+  import time
+
+  tregs = ARCHES[arch_name]
+  names, regsize = tregs[0], tregs[1]
+  regcount, big_endian = len(names), bool(tregs[2])
+
+  db = qiradb.PyTrace(logpath, trace_index, regsize, regcount, big_endian)
+  end = time.time() + timeout
+  while not db.did_update():
+    if time.time() > end:
+      raise TimeoutError("qiradb did not finish indexing %s" % logpath)
+    time.sleep(0.02)
+
+  lo, hi = db.get_minclnum(), db.get_maxclnum()
+  if clnums is None:
+    clnums = _sample_clnums(lo, hi)
+  sp_idx = _sp_index(names)
+
+  queries: dict[str, dict] = {}
+  for clnum in clnums:
+    regs = db.fetch_registers(clnum)
+    reg_out = {names[i]: "0x%x" % regs[i] for i in range(regcount) if names[i] is not None}
+    entry: dict = {"registers": reg_out}
+    if sp_idx is not None:
+      sp = regs[sp_idx]
+      mem = db.fetch_memory(clnum, sp, mem_bytes)
+      entry["memory"] = {
+        "address": "0x%x" % sp,
+        "bytes": ["0x%02x" % (b & 0xFF) if (b & 0x100) else None for b in mem],
+      }
+    queries[str(clnum)] = entry
+
+  return {
+    "trace_index": trace_index,
+    "arch": arch_name,
+    "regsize": regsize,
+    "minclnum": lo,
+    "maxclnum": hi,
+    "clnums": list(clnums),
+    "queries": queries,
+  }
 
 
 # ---------------------------------------------------------------------------
@@ -422,9 +511,11 @@ def render(sections) -> str:
   return "\n".join(out)
 
 
-def main(argv=None):
+def _main_diff(argv):
   ap = argparse.ArgumentParser(
-    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    prog="compare_traces.py",
+    description=__doc__,
+    formatter_class=argparse.RawDescriptionHelpFormatter,
   )
   ap.add_argument("dir_a", help="reference trace directory (e.g. samples/legacy)")
   ap.add_argument("dir_b", help="trace directory under test (e.g. samples/port)")
@@ -446,6 +537,52 @@ def main(argv=None):
   )
   sys.stdout.write(render(sections))
   return 0
+
+
+def _main_export(argv):
+  ap = argparse.ArgumentParser(
+    prog="compare_traces.py export",
+    description="Export register/memory query results at selected clnums as JSON "
+    "(Task 9 golden fixtures).",
+  )
+  ap.add_argument(
+    "trace_dir", help="trace directory holding the numbered log, or a single log file"
+  )
+  ap.add_argument("--id", default="0", help="numbered trace id / index to export (default 0)")
+  ap.add_argument(
+    "--arch",
+    default="x86-64",
+    choices=sorted(ARCHES),
+    help="architecture for register naming (default x86-64)",
+  )
+  ap.add_argument(
+    "--clnums",
+    help="comma-separated clnums to query (default: a few evenly spaced over the trace)",
+  )
+  ap.add_argument("--mem-bytes", type=int, default=32, help="bytes to read at the stack pointer")
+  ap.add_argument("--out", help="write JSON here (default: stdout)")
+  args = ap.parse_args(argv)
+
+  # a directory holds a numbered log (<dir>/<id>); a file is the log itself.
+  logpath = (
+    args.trace_dir if os.path.isfile(args.trace_dir) else os.path.join(args.trace_dir, args.id)
+  )
+  clnums = [int(c) for c in args.clnums.split(",")] if args.clnums else None
+  result = export_queries(logpath, int(args.id), args.arch, clnums, args.mem_bytes)
+  text = json.dumps(result, indent=2, sort_keys=True) + "\n"
+  if args.out:
+    with open(args.out, "w") as f:
+      f.write(text)
+  else:
+    sys.stdout.write(text)
+  return 0
+
+
+def main(argv=None):
+  argv = sys.argv[1:] if argv is None else list(argv)
+  if argv and argv[0] == "export":
+    return _main_export(argv[1:])
+  return _main_diff(argv)
 
 
 if __name__ == "__main__":
