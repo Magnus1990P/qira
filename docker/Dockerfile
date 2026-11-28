@@ -5,8 +5,10 @@
 #   docker run --rm -p 3002:3002 qira:debian13            # traces /opt/qira/examples/loop
 #   docker run --rm -p 3002:3002 -v "$PWD:/work" qira:debian13 /work/<binary>
 #
-# Stages: qemu-build (upstream QEMU with TCG plugins + libqira.so), app-build (the uv
-# project in a venv), test (runs the test suite, `--target test`), runtime (default).
+# Stages: qemu-build (upstream QEMU with TCG plugins + libqira.so), qiradb-build (the qiradb
+# wheel in /dist, `--target qiradb-build`), app-build (the uv project in a venv, with that
+# wheel), test (runs the test suite, incl. the qiradb conformance suite against the installed
+# wheel, `--target test`), runtime (default).
 # The legacy reference image (qira-legacy, Ubuntu 16.04) is built from commit 862c3aa,
 # not from this file (UPGRADE.md, "Legacy reference").
 
@@ -16,6 +18,9 @@ ARG QEMU_TAG=v11.1.3
 # linux-user targets to build; the plugin tracer supports x86_64 so far (Stage 1A adds more)
 ARG QEMU_TARGETS=x86_64-linux-user
 ARG UV_VERSION=0.13
+# zip timestamps of the qiradb wheel; with the build path mapped away (qiradb/setup.py) the same
+# sources, base image and compiler give a byte-identical wheel
+ARG SOURCE_DATE_EPOCH=1767225600
 
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
@@ -37,6 +42,24 @@ RUN ../configure --prefix=/opt/qemu --target-list="${QEMU_TARGETS}" --enable-plu
 COPY tracers/qemu-plugin /src/qemu-plugin
 RUN make -C /src/qemu-plugin libqira.so QEMU_PLUGIN_INCLUDE=/opt/qemu/include
 
+# ---- the qiradb wheel (Stage 1C) in /dist ----------------------------------------------
+FROM ${BASE} AS qiradb-build
+ARG SOURCE_DATE_EPOCH
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential ca-certificates python3 python3-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_PYTHON=/usr/bin/python3 \
+    UV_PYTHON_DOWNLOADS=never \
+    SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+# only the qiradb project: it builds on its own, outside the qira workspace
+COPY qiradb /src/qiradb
+WORKDIR /src/qiradb
+# the sdist first, then the wheel from the sdist (which checks that the sdist is complete)
+RUN uv build --out-dir /dist \
+ && sha256sum /dist/*
+
 # ---- the Python package in /opt/qira/venv --------------------------------------------
 FROM ${BASE} AS app-build
 RUN apt-get update \
@@ -52,7 +75,10 @@ ENV UV_PYTHON=/usr/bin/python3 \
     UV_COMPILE_BYTECODE=1
 WORKDIR /src/qira
 COPY . .
-RUN uv sync --frozen --no-dev --no-editable
+COPY --from=qiradb-build /dist/ /dist/
+# everything but qiradb from the lock; qiradb is the wheel built above
+RUN uv sync --frozen --no-dev --no-editable --no-install-package qiradb \
+ && uv pip install --python /opt/qira/venv/bin/python --no-deps /dist/qiradb-*.whl
 
 # ---- test suite: docker build --target test ------------------------------------------
 FROM app-build AS test
@@ -65,8 +91,9 @@ RUN apt-get update \
       libglib2.0-0t64 libstdc++6 \
  && rm -rf /var/lib/apt/lists/*
 ENV QIRA_TRACER_DIR=/opt/qira/tracers PATH=/opt/qira/tracers/qemu:$PATH
-# ui tests need Firefox and are not run in the image
-RUN uv sync --frozen --no-editable \
+# ui tests need Firefox and are not run in the image. --inexact keeps the qiradb wheel from
+# app-build (a plain sync removes it), so qiradb/tests runs against the wheel itself.
+RUN uv sync --frozen --no-editable --no-install-package qiradb --inexact \
  && uv run --no-sync pytest -m "not ui"
 
 # ---- runtime ---------------------------------------------------------------------------

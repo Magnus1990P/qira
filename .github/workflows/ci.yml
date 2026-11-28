@@ -24,9 +24,9 @@ jobs:
           enable-cache: true
       - run: uv sync
       - name: ruff check
-        run: uv run ruff check src tests
+        run: uv run ruff check src tests qiradb
       - name: ruff format --check
-        run: uv run ruff format --check src tests
+        run: uv run ruff format --check src tests qiradb
       - name: mypy
         run: uv run mypy
 
@@ -50,6 +50,46 @@ jobs:
         with:
           name: coverage-xml
           path: coverage.xml
+
+  qiradb-wheel:
+    # Stage 1C: build the qiradb wheel on every supported Python, check that the build is
+    # reproducible, and run the conformance suite (+ benchmarks) against the installed wheel
+    # rather than the editable build.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - name: build the sdist and the wheel (twice) and compare
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          uv build --package qiradb --out-dir dist
+          uv build --package qiradb --wheel --out-dir dist-again
+          sha256sum dist/*.whl dist-again/*.whl
+          cmp dist/*.whl dist-again/*.whl
+      - name: install the wheel (not the workspace member)
+        run: |
+          uv sync --frozen --no-editable --no-install-package qiradb
+          uv pip install --no-deps dist/qiradb-*.whl
+      - name: conformance suite + benchmarks against the wheel
+        run: >
+          uv run --no-sync pytest qiradb/tests tests/unit/test_core_db.py
+          tests/functional/test_core_db_ingest.py
+          --benchmark-json=benchmark-${{ matrix.python }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qiradb-${{ matrix.python }}
+          path: |
+            dist/
+            benchmark-${{ matrix.python }}.json
 
   ui:
     runs-on: ubuntu-latest
