@@ -100,13 +100,62 @@ static GHashTable *fd_path;
 /* syscall being processed (entry -> ret), x86_64 is single-vCPU here */
 static int64_t sc_num, sc_a[6];
 
+static FILE *basef;             /* <id>_base, kept open to append library mmaps + _env */
+static struct qemu_plugin_register *rsp_h;  /* rsp handle, for the initial-stack dump */
+static int   env_dumped;
+
 static void write_base(const char *dir, int id);
+static void track_mmap(int64_t ret);
 
 static void emit(uint64_t addr, uint64_t data, uint32_t flags)
 {
     struct change c = { addr, data, clnum, flags };
     fwrite(&c, sizeof(c), 1, logf);
     count++;
+}
+
+/* append one module mapping: "<start>-<end> <file_offset> <path>" (load_base_memory) */
+static void base_line(uint64_t start, uint64_t end, uint64_t offset, const char *path)
+{
+    if (basef && path && end > start) {
+        fprintf(basef, "%" PRIx64 "-%" PRIx64 " %" PRIx64 " %s\n", start, end, offset, path);
+    }
+}
+
+/* dump the initial stack region (argc/argv/envp/auxv) to <id>_env and map it, once, at the
+ * first traced instruction (rsp still points at the entry stack). */
+static void dump_env(void)
+{
+    if (env_dumped || !rsp_h) {
+        return;
+    }
+    env_dumped = 1;
+
+    GByteArray *rb = g_byte_array_new();
+    if (!qemu_plugin_read_register(rsp_h, rb) || rb->len < 8) {
+        g_byte_array_free(rb, TRUE);
+        return;
+    }
+    uint64_t rsp = 0;
+    memcpy(&rsp, rb->data, 8);
+    g_byte_array_free(rb, TRUE);
+
+    uint64_t top = (rsp + 0xfffULL) & ~0xfffULL;   /* up to the top of the stack page */
+    if (top <= rsp) {
+        return;
+    }
+    GByteArray *mem = g_byte_array_new();
+    if (qemu_plugin_read_memory_vaddr(rsp, mem, top - rsp) && mem->len > 0) {
+        char fn[PATH_MAX];
+        snprintf(fn, sizeof(fn), "%s/%d_env", g_dir, g_id);
+        FILE *ef = fopen(fn, "wb");
+        if (ef) {
+            fwrite(mem->data, 1, mem->len, ef);
+            fclose(ef);
+            base_line(rsp, rsp + mem->len, 0, fn);
+        }
+    }
+    g_byte_array_free(mem, TRUE);
 }
 
 static int in_text(uint64_t pc)
@@ -146,6 +195,10 @@ static void insn_exec(unsigned int vcpu, void *udata)
             return;
         }
         gate_open = 1;          /* reached the gate; start tracing here */
+    }
+
+    if (!env_dumped) {
+        dump_env();             /* rsp still points at the entry stack here */
     }
 
     /* register writes of the previous instruction become visible now */
@@ -308,6 +361,7 @@ static void vcpu_syscall_ret(unsigned int vcpu, int64_t num, int64_t ret, void *
                  (unsigned long)sc_a[0], (unsigned long)sc_a[1], (unsigned long)sc_a[2],
                  (unsigned long)sc_a[3], (long)(int64_t)sc_a[4], (unsigned long)sc_a[5]);
         strace_line(buf, ret);
+        track_mmap(ret);        /* file-backed mappings become <id>_base module lines */
     } else {
         const char *nm = syscall_name_x86_64(num);
         if (nm) {
@@ -337,6 +391,9 @@ static void vcpu_init(unsigned int vcpu, void *udata)
             if (g_strcmp0(rd->name, X64_BY_INDEX[k]) == 0) {
                 regs[n_regs].h = rd->handle;
                 regs[n_regs].idx = k;
+                if (k == 4) {           /* rsp, for the _env dump */
+                    rsp_h = rd->handle;
+                }
                 n_regs++;
                 break;
             }
@@ -347,16 +404,21 @@ static void vcpu_init(unsigned int vcpu, void *udata)
     }
 }
 
-/* ---- main binary _base, from its ELF program headers ---- */
+/* ---- _base: open the file and write the main binary's PT_LOADs; kept open so library
+ *      mmaps (vcpu_syscall_ret) and the _env region append their own lines. ---- */
 static void write_base(const char *dir, int id)
 {
-    const char *path = qemu_plugin_path_to_binary();
-    if (!path) {
+    char fn[PATH_MAX];
+    snprintf(fn, sizeof(fn), "%s/%d_base", dir, id);
+    basef = fopen(fn, "w");
+    if (!basef) {
         return;
     }
-    FILE *bin = fopen(path, "rb");
+
+    const char *path = qemu_plugin_path_to_binary();
+    FILE *bin = path ? fopen(path, "rb") : NULL;
     if (!bin) {
-        return;
+        return;         /* no main-binary lines, but basef stays open for mmaps/_env */
     }
     Elf64_Ehdr eh;
     if (fread(&eh, sizeof(eh), 1, bin) != 1 ||
@@ -366,29 +428,35 @@ static void write_base(const char *dir, int id)
         return;
     }
     char *bp = realpath(path, NULL);
-    char fn[PATH_MAX];
-    snprintf(fn, sizeof(fn), "%s/%d_base", dir, id);
-    FILE *f = fopen(fn, "w");
-    if (f) {
-        for (int i = 0; i < eh.e_phnum; i++) {
-            Elf64_Phdr ph;
-            if (fseek(bin, eh.e_phoff + (long)i * eh.e_phentsize, SEEK_SET) != 0 ||
-                fread(&ph, sizeof(ph), 1, bin) != 1) {
-                break;
-            }
-            if (ph.p_type != PT_LOAD || ph.p_filesz == 0) {
-                continue;
-            }
-            /* <vaddr>-<vaddr+filesz> <file_offset> <path> : the middleware seeks to
-             * offset in the file, reads (end-start) bytes, maps them at start. */
-            fprintf(f, "%" PRIx64 "-%" PRIx64 " %" PRIx64 " %s\n",
-                    (uint64_t)ph.p_vaddr, (uint64_t)(ph.p_vaddr + ph.p_filesz),
-                    (uint64_t)ph.p_offset, bp ? bp : path);
+    for (int i = 0; i < eh.e_phnum; i++) {
+        Elf64_Phdr ph;
+        if (fseek(bin, eh.e_phoff + (long)i * eh.e_phentsize, SEEK_SET) != 0 ||
+            fread(&ph, sizeof(ph), 1, bin) != 1) {
+            break;
         }
-        fclose(f);
+        if (ph.p_type != PT_LOAD || ph.p_filesz == 0) {
+            continue;
+        }
+        /* <vaddr>-<vaddr+filesz> <file_offset> <path>: the middleware seeks to offset in
+         * the file, reads (end-start) bytes, maps them at start. */
+        base_line((uint64_t)ph.p_vaddr, (uint64_t)(ph.p_vaddr + ph.p_filesz),
+                  (uint64_t)ph.p_offset, bp ? bp : path);
     }
     free(bp);
     fclose(bin);
+}
+
+/* record a file-backed mmap as a module mapping (library segments, main-binary fixups) */
+static void track_mmap(int64_t ret)
+{
+    int fd = (int)sc_a[4];
+    if ((int64_t)ret <= 0 || fd < 0) {
+        return;         /* MAP_FAILED or an anonymous mapping */
+    }
+    const char *p = g_hash_table_lookup(fd_path, GINT_TO_POINTER(fd));
+    if (p) {
+        base_line((uint64_t)ret, (uint64_t)ret + sc_a[1], (uint64_t)sc_a[5], p);
+    }
 }
 
 /* ---- lifecycle ---- */
@@ -407,6 +475,7 @@ static void at_exit(void *udata)
     fclose(logf);
     if (stracef) fclose(stracef);
     if (syscallsf) fclose(syscallsf);
+    if (basef) fclose(basef);
     if (asmf) fclose(asmf);
 }
 

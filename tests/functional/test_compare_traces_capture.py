@@ -65,22 +65,23 @@ def test_main_instruction_sequence_is_identical(port_capture):
   assert legacy.type_counts()["I"] == port.type_counts()["I"] == 149
 
 
-def test_known_plugin_gaps_are_reported(port_capture):
+def test_remaining_plugin_gaps(port_capture):
+  """The register-read (R) records are still derived in core, not emitted here (Task 11 WIP)."""
   legacy = ct.load_trace(LEGACY, "0")
   port = ct.load_trace(str(port_capture), "0")
-
-  # the plugin emits no register-read (R) records yet (Stage 1A)
   assert legacy.type_counts()["R"] > 0
   assert port.type_counts()["R"] == 0
   assert "no R records" in ct.cmp_type_counts(legacy, port)[0]
 
-  # it maps only the main binary, not the shared libraries
-  mhead, _ = ct.cmp_modules(legacy, port)
-  assert "missing" in mhead
-  assert len(port.modules) < len(legacy.modules)
 
-  # and no _env sidecar is written
-  assert legacy.has_env and not port.has_env
+def test_base_tracks_libraries_and_env(port_capture):
+  """Task 11: _base now maps the shared libraries (mmap tracking) and the _env region."""
+  port = ct.load_trace(str(port_capture), "0")
+  names = [m.name for m in port.modules]
+  assert len(port.modules) > 2  # main binary + libraries + _env (was 2: main only)
+  assert any("libc" in n for n in names)
+  assert port.has_env
+  assert any("_env" in n for n in names)
 
 
 def test_syscall_names_are_resolved(port_capture):
