@@ -283,12 +283,65 @@ static void strace_line(const char *text, int64_t ret)
     fflush(stracef);
 }
 
-/* x86_64 syscall numbers we format specially so the middleware can load mmap'd files */
+/* x86_64 syscall numbers: those we format specially, and those that write a user buffer
+ * the kernel fills (recorded as byte S changes, like the legacy track_kernel_write). */
 #define NR_read 0
+#define NR_stat 4
+#define NR_fstat 5
+#define NR_lstat 6
 #define NR_open 2
 #define NR_close 3
 #define NR_mmap 9
+#define NR_pread64 17
+#define NR_recvfrom 45
+#define NR_uname 63
+#define NR_getdents64 217
+#define NR_newfstatat 262
 #define NR_openat 257
+#define NR_getrandom 318
+
+#define SIZEOF_STAT 144      /* struct stat on x86_64 */
+#define SIZEOF_UTSNAME 390   /* struct utsname (6 * 65) */
+#define KWRITE_CAP (1u << 20)   /* safety cap on a single kernel-written buffer */
+
+/* read a kernel-written buffer and record each byte as an S change at the current clnum */
+static void kernel_write(uint64_t addr, uint64_t len)
+{
+    if (!addr || len == 0 || len > KWRITE_CAP) {
+        return;
+    }
+    GByteArray *b = g_byte_array_new();
+    if (qemu_plugin_read_memory_vaddr(addr, b, len) && b->len > 0) {
+        for (guint i = 0; i < b->len; i++) {
+            emit(addr + i, b->data[i], IS_VALID | IS_WRITE | IS_MEM | 8);
+        }
+    }
+    g_byte_array_free(b, TRUE);
+}
+
+/* for a syscall that just returned, record the bytes the kernel wrote into guest memory */
+static void record_kernel_writes(int64_t num, int64_t ret)
+{
+    switch (num) {
+    case NR_read: case NR_pread64: case NR_recvfrom: case NR_getdents64:
+        if (ret > 0) kernel_write(sc_a[1], (uint64_t)ret);   /* buf = arg2, len = ret */
+        break;
+    case NR_getrandom:
+        if (ret > 0) kernel_write(sc_a[0], (uint64_t)ret);   /* buf = arg1 */
+        break;
+    case NR_fstat: case NR_stat: case NR_lstat:
+        if (ret == 0) kernel_write(sc_a[1], SIZEOF_STAT);    /* statbuf = arg2 */
+        break;
+    case NR_newfstatat:
+        if (ret == 0) kernel_write(sc_a[2], SIZEOF_STAT);    /* statbuf = arg3 */
+        break;
+    case NR_uname:
+        if (ret == 0) kernel_write(sc_a[0], SIZEOF_UTSNAME);
+        break;
+    default:
+        break;
+    }
+}
 
 static void vcpu_syscall(unsigned int vcpu, int64_t num,
                          uint64_t a1, uint64_t a2, uint64_t a3,
@@ -341,6 +394,7 @@ static void vcpu_syscall_ret(unsigned int vcpu, int64_t num, int64_t ret, void *
     char buf[1100];
 
     write_syscall_json(num, ret);
+    record_kernel_writes(num, ret);
 
     if (num == NR_openat && (int64_t)ret >= 0) {
         char path[1024];

@@ -84,6 +84,35 @@ def test_base_tracks_libraries_and_env(port_capture):
   assert any("_env" in n for n in names)
 
 
+def test_kernel_writes_recorded(port_capture):
+  """Task 11: buffers the kernel fills (fstat/getrandom/uname/read) are byte S records.
+
+  A kernel-written buffer is a run of consecutive 1-byte stores at one clnum (e.g. a
+  144-byte struct stat); ordinary code does not write 100+ consecutive bytes one at a
+  time in a single instruction's clnum, so a long run is the kernel-write signal.
+  """
+  from collections import defaultdict
+
+  from qira.legacy import qira_log
+
+  with open(port_capture / "0", "rb") as f:
+    changes = qira_log.read_log(f)
+
+  byte_stores = defaultdict(set)
+  for addr, _data, clnum, flags in changes:
+    if qira_log.flag_to_type(flags) == "S" and (flags & qira_log.SIZE_MASK) == 8:
+      byte_stores[clnum].add(addr)
+
+  longest_run = 0
+  for addrs in byte_stores.values():
+    ordered = sorted(addrs)
+    run = 1
+    for a, b in zip(ordered, ordered[1:], strict=False):
+      run = run + 1 if b == a + 1 else 1
+      longest_run = max(longest_run, run)
+  assert longest_run >= 100  # at least one struct stat / utsname kernel write
+
+
 def test_syscall_names_are_resolved(port_capture):
   """Task 11: syscalls now carry resolved names and a structured jsonl sidecar."""
   import json
