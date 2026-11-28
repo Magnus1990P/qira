@@ -4,7 +4,8 @@ legacy reference capture with compare_traces.
 Skipped unless an upstream qemu-x86_64, the built plugin, and samples/legacy/0
 are all present. Documents, as assertions, the differences Task 2 classifies:
 the main-binary instruction sequence is identical, while the plugin currently
-emits no R records, maps fewer modules, and leaves syscall names unresolved.
+emits no R records and maps fewer modules. Syscall-name resolution and the
+_syscalls.jsonl sidecar landed in Task 11 and are asserted here.
 """
 
 import os
@@ -78,9 +79,24 @@ def test_known_plugin_gaps_are_reported(port_capture):
   assert "missing" in mhead
   assert len(port.modules) < len(legacy.modules)
 
-  # syscalls are recorded but names are left unresolved (syscall_<n>)
-  shead, _ = ct.cmp_syscalls(legacy, port, 5)
-  assert "unresolved" in shead
-
   # and no _env sidecar is written
   assert legacy.has_env and not port.has_env
+
+
+def test_syscall_names_are_resolved(port_capture):
+  """Task 11: syscalls now carry resolved names and a structured jsonl sidecar."""
+  import json
+
+  legacy = ct.load_trace(LEGACY, "0")
+  port = ct.load_trace(str(port_capture), "0")
+  shead, _ = ct.cmp_syscalls(legacy, port, 5)
+  assert "unresolved" not in shead
+
+  strace = (port_capture / "0_strace").read_text(errors="replace")
+  assert "brk(" in strace and "syscall_" not in strace  # all of loop's syscalls are named
+
+  jsonl = port_capture / "0_syscalls.jsonl"
+  assert jsonl.exists()
+  rows = [json.loads(ln) for ln in jsonl.read_text().splitlines() if ln.strip()]
+  assert rows and {"clnum", "pid", "nr", "name", "args", "ret"} <= rows[0].keys()
+  assert any(r["name"] == "brk" for r in rows)

@@ -5,10 +5,11 @@
  * QEMU 11.1.x / plugin API 7 (docs/tracer-assessment.md). Writes QIRA's legacy trace
  * format so the existing middleware and web UI work unchanged:
  *
- *   <dir>/<run>        24-byte change log  (middleware/qira_log.py, qiradb)
- *   <dir>/<id>_strace  "<clnum> <pid> name(args) = ret"
- *   <dir>/<id>_base    "<start>-<end> <file_offset_hex> <host_path>"  (main binary)
- *   <asm>              "<pc_hex>:  <disassembly>"   (shared asm file)
+ *   <dir>/<run>               24-byte change log  (middleware/qira_log.py, qiradb)
+ *   <dir>/<id>_strace         "<clnum> <pid> name(args) = ret"  (resolved syscall names)
+ *   <dir>/<id>_syscalls.jsonl one JSON object per syscall {clnum,pid,nr,name,args,ret}
+ *   <dir>/<id>_base           "<start>-<end> <file_offset_hex> <host_path>"  (main binary)
+ *   <asm>                     "<pc_hex>:  <disassembly>"   (shared asm file)
  *
  * Scope of this version: x86_64 Linux. Records I (instruction start), L/S (memory
  * load/store with values) and W (register writes, by diffing). No R (register reads:
@@ -29,6 +30,8 @@
 #include <unistd.h>
 
 #include <qemu-plugin.h>
+
+#include "syscalls_x86_64.h"
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 
@@ -69,6 +72,7 @@ static const char *const X64_BY_INDEX[] = {
 /* --- state --- */
 static FILE *logf;
 static FILE *stracef;
+static FILE *syscallsf;          /* <id>_syscalls.jsonl: one JSON object per syscall */
 static FILE *asmf;
 static int   pid;
 static char  g_dir[PATH_MAX];
@@ -259,9 +263,31 @@ static void guest_cstr(uint64_t gaddr, char *out, size_t max)
     g_byte_array_free(b, TRUE);
 }
 
+/* one JSON object per syscall: {clnum,pid,nr,name,args[6],ret} */
+static void write_syscall_json(int64_t num, int64_t ret)
+{
+    if (!syscallsf) {
+        return;
+    }
+    const char *nm = syscall_name_x86_64(num);
+    fprintf(syscallsf, "{\"clnum\":%u,\"pid\":%d,\"nr\":%ld,\"name\":",
+            clnum, pid, (long)num);
+    if (nm) {
+        fprintf(syscallsf, "\"%s\"", nm);
+    } else {
+        fprintf(syscallsf, "null");
+    }
+    fprintf(syscallsf, ",\"args\":[%lu,%lu,%lu,%lu,%lu,%lu],\"ret\":%ld}\n",
+            (unsigned long)sc_a[0], (unsigned long)sc_a[1], (unsigned long)sc_a[2],
+            (unsigned long)sc_a[3], (unsigned long)sc_a[4], (unsigned long)sc_a[5],
+            (long)ret);
+}
+
 static void vcpu_syscall_ret(unsigned int vcpu, int64_t num, int64_t ret, void *udata)
 {
     char buf[1100];
+
+    write_syscall_json(num, ret);
 
     if (num == NR_openat && (int64_t)ret >= 0) {
         char path[1024];
@@ -283,9 +309,16 @@ static void vcpu_syscall_ret(unsigned int vcpu, int64_t num, int64_t ret, void *
                  (unsigned long)sc_a[3], (long)(int64_t)sc_a[4], (unsigned long)sc_a[5]);
         strace_line(buf, ret);
     } else {
-        snprintf(buf, sizeof(buf), "syscall_%ld(0x%lx,0x%lx,0x%lx)",
-                 (long)num, (unsigned long)sc_a[0], (unsigned long)sc_a[1],
-                 (unsigned long)sc_a[2]);
+        const char *nm = syscall_name_x86_64(num);
+        if (nm) {
+            snprintf(buf, sizeof(buf), "%s(0x%lx,0x%lx,0x%lx)", nm,
+                     (unsigned long)sc_a[0], (unsigned long)sc_a[1],
+                     (unsigned long)sc_a[2]);
+        } else {
+            snprintf(buf, sizeof(buf), "syscall_%ld(0x%lx,0x%lx,0x%lx)",
+                     (long)num, (unsigned long)sc_a[0], (unsigned long)sc_a[1],
+                     (unsigned long)sc_a[2]);
+        }
         strace_line(buf, ret);
     }
 }
@@ -373,6 +406,7 @@ static void at_exit(void *udata)
     fwrite(&hdr, sizeof(hdr), 1, logf);
     fclose(logf);
     if (stracef) fclose(stracef);
+    if (syscallsf) fclose(syscallsf);
     if (asmf) fclose(asmf);
 }
 
@@ -419,6 +453,8 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
 
     snprintf(fn, sizeof(fn), "%s/%d_strace", dir, g_id);
     stracef = fopen(fn, "w");
+    snprintf(fn, sizeof(fn), "%s/%d_syscalls.jsonl", dir, g_id);
+    syscallsf = fopen(fn, "w");
     asmf = fopen(asm_path, "a");             /* shared asm file, append like the legacy */
 
     reg_buf = g_byte_array_new();
