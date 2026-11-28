@@ -61,26 +61,28 @@ All merged into `develop`. Details and verification are in the task reports.
 | Task 9: Stage 0 golden fixtures | `feature/stage0-ci` | `compare_traces.py export` (JSON query export); committed golden fixtures for `loop` (plugin capture) and `hello_trace` (i386) under `tests/fixtures/golden/`, checked by `tests/functional/test_golden.py`. Autogen binaries blocked on Task 7 / podman. [Report](docs/tasks/9-stage0-golden.md). |
 | docs-author agent | `feature/stage0-ci` | Agent + opt-in `docs` dep group (mkdocs + mkdocstrings + interrogate) that autogenerates the `src/qira` API reference and tracks docstring coverage; `mkdocs.yml` + `docs/` scaffold. |
 | Task 10: core foundation (Stage 1D pt) | `feature/core-foundation` | `src/qira/core` spine — `log.py`, `arch.py` (frozen descriptors unifying the four scattered legacy arch sources; no runtime mutation), `models.py` (pydantic, incl. `TraceMeta`/`<id>.meta.json`), `db.py` (qiradb wrapper reading `meta.json`), `tracers/{base,qemu_plugin}.py`, `config.py`, and the `qira-core trace` CLI. [Report](docs/tasks/10-core-foundation.md). |
-| Task 11 (partial): tracer sidecars & memory fidelity (Stage 1A) | `feature/tracer-x86-records` | Plugin now resolves syscall names + writes `<id>_syscalls.jsonl`; tracks library mmaps and dumps the `_env` region into `<id>_base`; records kernel-written buffers as `S` changes; writes a per-run `<id>_asm`. **Register fidelity (full `W`/eflags, `R` records) and the golden refresh are not done** — see Task 11b. |
+| Task 11 (partial): tracer sidecars & memory fidelity (Stage 1A) | `feature/tracer-x86-records` | Plugin now resolves syscall names + writes `<id>_syscalls.jsonl`; tracks library mmaps and dumps the `_env` region into `<id>_base`; records kernel-written buffers as `S` changes; writes a per-run `<id>_asm`. |
+| Task 11b: x86_64 register fidelity (Stage 1A) | `feature/tracer-registers` | x86_64 register layout widened to 30 slots (eflags + segment selectors + fs/gs base) in `core/arch.py`; the plugin diffs the full set and writes `rip` as the current pc every instruction (`fetch_registers(N)[rip] == pc[N]`). `R` records are derived in the new `core/regaccess.py` from capstone `regs_access` and folded into the log (reads the instruction bytes via `_base`); the same pass fills `<id>_asm` from capstone when the plugin (nixpkgs qemu, no disassembler) leaves it empty. Fixed a PIE `_base` load-bias bug. Golden `loop/` refreshed; gap assertions inverted. **`EFLAGS` holds only the non-lazy bits — the plugin API cannot read QEMU's lazy arithmetic condition codes** ([report](docs/tasks/11b-tracer-registers.md)). |
 | CI / Docker build fixes | `fix/build-ci` | GitHub Actions `ui` job uses `setup-firefox@v1` + `setup-geckodriver@latest`; the Docker `test` stage installs QEMU's glib runtime deps; two tests made robust to a non-editable, `QIRA_TRACER_DIR`-set image. The Docker image builds and the UI runs end-to-end (user-verified in a browser). |
 | Web static serving fix | `fix/web-static-serving` | `serve()` uses Flask `send_file`, fixing large static files truncating under the dev server (`NS_ERROR_NET_PARTIAL_TRANSFER`, the blank Docker UI) and fonts served as `text/html`. Superseded by the Stage 2 FastAPI server. |
 
-Tests: `uv run pytest` → 88 passed (`-m unit` + `-m functional`, 1 `ui`). `./qira` traces x86_64
+Tests: `uv run pytest` → 98 passed (`-m unit` + `-m functional`, 1 `ui`). `./qira` traces x86_64
 binaries live with the plugin (build it with `make -C tracers/qemu-plugin` in the devenv shell); the
 new core traces via `qira-core trace BINARY`.
 
 ### What is next
 
-The order is the table at the top of this file. Tasks 1–3, 5, **Stage 0** (8–9) and **Task 10**
-(core foundation) are done and merged, and **Task 11** has landed its sidecar/memory half (syscall
-names + jsonl, library `_base`, `_env`, kernel-write `S`, per-run `_asm`). Next, in **Stage 1**:
+The order is the table at the top of this file. Tasks 1–3, 5, **Stage 0** (8–9), **Task 10**
+(core foundation) and **Task 11 + 11b** (x86_64 trace fidelity: sidecars, memory, and now full
+register `W`/`R`) are done and merged. Next, in **Stage 1**:
 
-1. **Task 11b** — register fidelity: full `W` (eflags/segments, which needs an eflags slot in
-   `core/arch.py` and the qiradb `register_count`), `R` records (capstone `regs_access`), then
-   **refresh `tests/fixtures/golden/loop/`** and finish inverting the gap assertions.
-2. Then the rest of Stage 1: **Task 13** (qiradb wheel + conformance), **Task 14** (core package —
+1. The rest of Stage 1: **Task 13** (qiradb wheel + conformance), **Task 14** (core package —
    rest), **Task 12** (multi-arch), **Task 15** (fork/replay), **Task 16** (threads), **Task 17**
-   (Wine spike). Recommended order: 11b → 13 → 14 → 12 → 15 → 16 → 17.
+   (Wine spike). Recommended order: 13 → 14 → 12 → 15 → 16 → 17.
+   * Carry-over for **Task 12**: `core/regaccess.py`'s sub-register map and rip-skip are x86-specific;
+     make them arch-driven (capstone `regs_access` itself is arch-agnostic).
+   * Open, out of scope for Stage 1A: `EFLAGS` arithmetic condition codes are not observable through
+     the QEMU 11.1 plugin register API (see the Task 11b report). Revisit only if the UI needs them.
 3. After Stage 1, **Task 7** ports the kept Python 2 code; then **Stage 2** (§4) moves the server to
    FastAPI (now broken into **Tasks 18–23** in the queue).
 
@@ -165,7 +167,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 |---|------|--------|--------------------|---------------------------|
 | 10 | [x] Stage 1D core foundation: `src/qira/core` spine (`log`/`arch`/`models`+meta.json/`config`/`db`/`tracers`) and a minimal `qira trace` CLI over the existing x86_64 plugin ([report](docs/tasks/10-core-foundation.md)) | `feature/core-foundation` | Stage 0 | — |
 | 11 | [x] Stage 1A x86_64 trace sidecars & memory fidelity: syscall names + `_syscalls.jsonl`, library/mmap `_base`, `_env`, kernel-write `S`, per-run `_asm` (see "Done so far") | `feature/tracer-x86-records` | Task 10 | — |
-| 11b | [ ] Stage 1A x86_64 register fidelity: full `W` (eflags/segments → add an eflags slot to `core/arch.py` + the qiradb `register_count`), `R` records (capstone `regs_access`), then refresh `tests/fixtures/golden/loop/` and invert the remaining gap assertions | `feature/tracer-registers` | Task 11 | — |
+| 11b | [x] Stage 1A x86_64 register fidelity: full `W` (eflags/segment slots in `core/arch.py` → 30-slot layout; rip written per-instruction as the current pc), `R` records derived in `core/regaccess.py` (capstone `regs_access`, folded into the log) + capstone-filled `_asm`, PIE `_base` bias; golden `loop/` refreshed, gap assertions inverted ([report](docs/tasks/11b-tracer-registers.md)) | `feature/tracer-registers` | Task 11 | — |
 | 13 | [ ] Stage 1C qiradb wheel + conformance suite (`qiradb/tests/`) + benchmarks; `core/db.py` reads `meta.json` | `feature/qiradb-conformance` | Task 10 | Build/run the Docker wheel stage with podman (user-only) |
 | 14 | [ ] Stage 1D core package — rest: `binary`/`program`/`trace`/`analysis`/`static`; full `qira trace` | `feature/core-rest` | Tasks 10, 11 | — |
 | 12 | [ ] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc; CMake/Meson build; widen Docker `QEMU_TARGETS`; per-arch golden fixtures | `feature/tracer-multiarch` | Tasks 10, 11 | Optionally add cross-compilers to `devenv.nix` (else use the committed `tests_manual/` ELFs) |
@@ -182,8 +184,8 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-**Stage 1** (§3) is split into Tasks 10–17; Task 10 and Task 11's sidecar/memory half are done, so
-**Task 11b** (register fidelity) is next, then 13 → 14 → 12 → 15 → 16 → 17. **Stage 2** (§4, the
+**Stage 1** (§3) is split into Tasks 10–17; Tasks 10, 11 and 11b are done, so **Task 13**
+(qiradb wheel + conformance) is next, then 14 → 12 → 15 → 16 → 17. **Stage 2** (§4, the
 FastAPI server) is split into **Tasks 18–23** and runs after Task 7. Dependencies are in the "Needs
 in `develop`" column; done tasks keep their reports in `docs/tasks/`. Run one task per session.
 
