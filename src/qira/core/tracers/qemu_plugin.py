@@ -16,6 +16,7 @@ import subprocess
 
 from qira.config import QiraConfig
 from qira.core import arch as _arch
+from qira.core import regaccess
 from qira.core.tracers.base import TraceResult, TracerBackend
 from qira.core.models import TraceMeta
 
@@ -116,6 +117,13 @@ class QemuPluginBackend(TracerBackend):
         # the traced binary may exit non-zero by design; the trace is what matters, and the
         # plugin's atexit handler finalises the log header when the process exits.
         subprocess.run(cmd, check=False)
+
+        # the plugin records register writes but cannot observe reads; derive the R records
+        # from capstone and fold them into the log (see qira.core.regaccess).
+        try:
+            regaccess.annotate_reads(log_dir, run_id, arch)
+        except (OSError, ValueError):
+            pass  # a readable trace without R records beats no trace
 
         meta = TraceMeta(
             tracer=self.name,

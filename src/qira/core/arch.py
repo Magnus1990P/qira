@@ -103,6 +103,25 @@ X86_64 = Arch(
     "R14",
     "R15",
     "RIP",
+    # eflags slot (Task 11b). The QEMU plugin register API returns eflags without the
+    # lazily-computed arithmetic condition codes, so only the non-lazy bits (IF/DF/…) are
+    # observable; see docs/tasks/11b-tracer-registers.md.
+    "EFLAGS",
+    # indices 18-21: the legacy geohot QEMU fork wrote the lazy-flag internals
+    # (cc_dst/cc_src/cc_src2/cc_op) here; the plugin cannot read them, so they stay padding.
+    None,
+    None,
+    None,
+    None,
+    # segment selectors and the TLS bases (fs_base is where glibc keeps the TCB)
+    "CS",
+    "SS",
+    "DS",
+    "ES",
+    "FS",
+    "GS",
+    "FS_BASE",
+    "GS_BASE",
   ),
   register_size=8,
   big_endian=False,
