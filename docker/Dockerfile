@@ -58,6 +58,12 @@ RUN uv sync --frozen --no-dev --no-editable
 FROM app-build AS test
 COPY --from=qemu-build /opt/qemu/bin/ /opt/qira/tracers/qemu/
 COPY --from=qemu-build /src/qemu-plugin/libqira.so /opt/qira/tracers/qemu-plugin/libqira.so
+# the source-built qemu-<arch> and libqira.so link glib at runtime (same deps the runtime
+# stage installs); without them the tracer tests fail to launch qemu
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libglib2.0-0t64 libstdc++6 \
+ && rm -rf /var/lib/apt/lists/*
 ENV QIRA_TRACER_DIR=/opt/qira/tracers PATH=/opt/qira/tracers/qemu:$PATH
 # ui tests need Firefox and are not run in the image
 RUN uv sync --frozen --no-editable \
