@@ -12,9 +12,10 @@
  *   <dir>/<id>_asm            "<pc_hex>:  <disassembly>"   (per-run, populated when QEMU disassembles)
  *
  * Scope of this version: x86_64 Linux. Records I (instruction start), L/S (memory
- * load/store with values) and W (register writes, by diffing). No R (register reads:
- * the plugin API cannot observe them) and no fork/replay. See the Task 5 report for
- * the differences from the legacy tracer that remain.
+ * load/store with values) and W (register writes, by diffing the full register set:
+ * GPRs, rip, eflags, segment selectors, fs/gs base). No R records: the plugin API cannot
+ * observe register reads, so qira.core derives them from capstone after the run
+ * (src/qira/core/regaccess.py). No fork/replay yet.
  *
  * Build: make -C tracers/qemu-plugin   (needs glib-2.0 and qemu-plugin.h; the devenv
  * shell provides both, QEMU_PLUGIN_INCLUDE points at the header).
@@ -60,13 +61,24 @@ struct logstate {               /* record 0 of the log */
 #define IS_START   0x10000000u
 #define IS_SYSCALL 0x08000000u
 
-/* x86_64 register layout the middleware expects: address = index * 8
- * (middleware/arch.py X64REGS). Mapping from the plugin API's gdb register names. */
+/* x86_64 register layout: a W record's address = index * 8. Must match
+ * qira.core.arch.X86_64.register_names (tests/unit/test_core_regaccess.py checks it).
+ *   0-16  as middleware/arch.py X64REGS (the legacy UI reads these)
+ *   17    eflags (the legacy fork wrote nothing here: CPUX86State.eflags is lazily computed)
+ *   18-21 unused: the legacy fork wrote QEMU's lazy-flag internals cc_dst/cc_src/cc_src2/cc_op
+ *         at these offsets, so they stay unnamed to keep legacy captures readable
+ *   22-29 segment selectors, then fs/gs base (TLS)
+ * Names are the plugin API's gdb register names. rip is not read from the API (see
+ * diff_registers). */
 static const char *const X64_BY_INDEX[] = {
     "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
     "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "rip",
+    "eflags", NULL, NULL, NULL, NULL,
+    "cs", "ss", "ds", "es", "fs", "gs", "fs_base", "gs_base",
 };
 #define N_X64REGS (int)(sizeof(X64_BY_INDEX) / sizeof(X64_BY_INDEX[0]))
+#define RIP_INDEX 16
+#define RSP_INDEX 4
 #define REGSIZE 8
 
 /* --- state --- */
@@ -163,8 +175,11 @@ static int in_text(uint64_t pc)
     return pc >= text_lo && pc < text_hi;
 }
 
-/* read the 17 tracked registers, emit W for any that changed (attributed to the
- * current clnum, i.e. the instruction that just finished). */
+/* read the tracked registers (GPRs, eflags, segments; not rip), emit W for any that changed.
+ * Called at the start of an instruction, so the writes are those of the instruction that just
+ * finished and are attributed to the current (previous) clnum. rip is handled separately in
+ * insn_exec: it is the program counter, so at clnum N it is pc[N] (the current instruction),
+ * not a diffed write. */
 static void diff_registers(void)
 {
     for (int i = 0; i < n_regs; i++) {
@@ -205,6 +220,9 @@ static void insn_exec(unsigned int vcpu, void *udata)
     diff_registers();
     clnum++;
     emit(pc, ii->size, IS_VALID | IS_START);
+    /* rip at clnum N is pc[N], the instruction being executed; written every instruction so
+     * fetch_registers(N) reports the current pc (what a debugger shows). */
+    emit((uint64_t)RIP_INDEX * REGSIZE, pc, IS_VALID | IS_WRITE | (REGSIZE * 8));
 }
 
 static void mem_cb(unsigned int vcpu, qemu_plugin_meminfo_t info,
@@ -442,10 +460,13 @@ static void vcpu_init(unsigned int vcpu, void *udata)
         qemu_plugin_reg_descriptor *rd =
             &g_array_index(descs, qemu_plugin_reg_descriptor, i);
         for (int k = 0; k < N_X64REGS; k++) {
+            if (k == RIP_INDEX || X64_BY_INDEX[k] == NULL) {
+                continue;       /* rip comes from the insn pc; NULL slots are padding */
+            }
             if (g_strcmp0(rd->name, X64_BY_INDEX[k]) == 0) {
                 regs[n_regs].h = rd->handle;
                 regs[n_regs].idx = k;
-                if (k == 4) {           /* rsp, for the _env dump */
+                if (k == RSP_INDEX) {   /* rsp, for the _env dump */
                     rsp_h = rd->handle;
                 }
                 n_regs++;
@@ -481,6 +502,26 @@ static void write_base(const char *dir, int id)
         fclose(bin);
         return;
     }
+    /* load bias: 0 for ET_EXEC; for a PIE (ET_DYN) QEMU's start_code is the relocated
+     * vaddr of the lowest executable PT_LOAD (linux-user elfload.c), so the bias is
+     * text_lo minus that segment's p_vaddr. */
+    uint64_t bias = 0;
+    if (eh.e_type == ET_DYN) {
+        uint64_t lo_x = UINT64_MAX;
+        for (int i = 0; i < eh.e_phnum; i++) {
+            Elf64_Phdr ph;
+            if (fseek(bin, eh.e_phoff + (long)i * eh.e_phentsize, SEEK_SET) != 0 ||
+                fread(&ph, sizeof(ph), 1, bin) != 1) {
+                break;
+            }
+            if (ph.p_type == PT_LOAD && (ph.p_flags & PF_X) && ph.p_vaddr < lo_x) {
+                lo_x = ph.p_vaddr;
+            }
+        }
+        if (lo_x != UINT64_MAX && text_lo >= lo_x) {
+            bias = text_lo - lo_x;
+        }
+    }
     char *bp = realpath(path, NULL);
     for (int i = 0; i < eh.e_phnum; i++) {
         Elf64_Phdr ph;
@@ -493,7 +534,7 @@ static void write_base(const char *dir, int id)
         }
         /* <vaddr>-<vaddr+filesz> <file_offset> <path>: the middleware seeks to offset in
          * the file, reads (end-start) bytes, maps them at start. */
-        base_line((uint64_t)ph.p_vaddr, (uint64_t)(ph.p_vaddr + ph.p_filesz),
+        base_line(bias + ph.p_vaddr, bias + ph.p_vaddr + ph.p_filesz,
                   (uint64_t)ph.p_offset, bp ? bp : path);
     }
     free(bp);
