@@ -1,0 +1,49 @@
+"""Unit tests for qira.core.models (pydantic models, meta.json round-trip)."""
+
+import pytest
+from pydantic import ValidationError
+
+from qira.core.models import ArchInfo, TraceMeta
+
+pytestmark = pytest.mark.unit
+
+
+def _meta(**over):
+  base = {
+    "tracer": "qemu-plugin",
+    "arch": "x86_64",
+    "register_names": ["RAX", None, "RIP"],
+    "register_size": 8,
+    "big_endian": False,
+    "binary_path": "/bin/loop",
+    "binary_sha1": "abc123",
+  }
+  base.update(over)
+  return TraceMeta(**base)
+
+
+def test_meta_defaults_and_counts():
+  m = _meta()
+  assert m.format_version == 1
+  assert m.parent_id == -1
+  assert m.start_clnum == 0
+  assert m.os == "linux"
+  assert m.register_count == 3  # padding included
+
+
+def test_meta_save_load_round_trip(tmp_path):
+  m = _meta(qemu_version="11.1.2")
+  p = tmp_path / "0.meta.json"
+  m.save(p)
+  loaded = TraceMeta.load(p)
+  assert loaded == m
+
+
+def test_meta_missing_required_field():
+  with pytest.raises(ValidationError):
+    TraceMeta(tracer="x", arch="x86_64")  # missing register_* / binary_*
+
+
+def test_archinfo_register_count():
+  ai = ArchInfo(name="i386", register_names=["EAX", "EIP"], register_size=4, big_endian=False)
+  assert ai.register_count == 2
