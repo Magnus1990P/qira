@@ -158,7 +158,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 
 | # | Task | Branch | Needs in `develop` | Needs from the user first |
 |---|------|--------|--------------------|---------------------------|
-| 10 | [ ] Stage 1D core foundation: `src/qira/core` spine (`log`/`arch`/`models`+meta.json/`config`/`db`/`tracers`) and a minimal `qira trace` CLI over the existing x86_64 plugin | `feature/core-foundation` | Stage 0 | — |
+| 10 | [x] Stage 1D core foundation: `src/qira/core` spine (`log`/`arch`/`models`+meta.json/`config`/`db`/`tracers`) and a minimal `qira trace` CLI over the existing x86_64 plugin ([report](docs/tasks/10-core-foundation.md)) | `feature/core-foundation` | Stage 0 | — |
 | 11 | [ ] Stage 1A x86_64 trace fidelity: per-run `_asm`, full `W`, kernel-write `S`, syscall names + `_syscalls.jsonl`, `_env`, interpreter/mmap `_base`, `R` records; refresh `golden/loop` | `feature/tracer-x86-records` | Task 10 | — |
 | 12 | [ ] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc; CMake/Meson build; widen Docker `QEMU_TARGETS`; per-arch golden fixtures | `feature/tracer-multiarch` | Tasks 10, 11 | Optionally add cross-compilers to `devenv.nix` (else use the committed `tests_manual/` ELFs) |
 | 13 | [ ] Stage 1C qiradb wheel + conformance suite (`qiradb/tests/`) + benchmarks; `core/db.py` reads `meta.json` | `feature/qiradb-conformance` | Task 10 | Build/run the Docker wheel stage with podman (user-only) |
