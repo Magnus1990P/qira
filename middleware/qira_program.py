@@ -33,7 +33,7 @@ def which(prog):
     return os.path.realpath(res)
   if os.path.isfile(prog):
     return os.path.realpath(prog)
-  raise Exception("binary not found")
+  raise FileNotFoundError("binary not found: %s" % prog)
 
 class TracerNotFound(Exception):
   pass

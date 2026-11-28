@@ -1,0 +1,75 @@
+name: CI
+
+# Replaces the dead .travis.yml. Lint + type + unit/functional tests are the
+# blocking gates. The ui and docker jobs are best-effort (continue-on-error):
+# they need Firefox/geckodriver and a plugin-enabled QEMU build respectively,
+# which run locally in the devenv shell; wiring them fully in CI is a follow-up.
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync
+      - name: ruff check
+        run: uv run ruff check src tests
+      - name: ruff format --check
+        run: uv run ruff format --check src tests
+      - name: mypy
+        run: uv run mypy
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: sync (builds the qiradb extension)
+        run: uv sync
+      - name: unit + functional
+        # tracer-dependent functional tests skip without a plugin-enabled QEMU;
+        # the threshold is conservative and rises as the legacy code is removed.
+        run: >
+          uv run pytest -m "unit or functional"
+          --cov --cov-report=xml --cov-report=term-missing --cov-fail-under=35
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-xml
+          path: coverage.xml
+
+  ui:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Firefox + geckodriver
+        uses: browser-actions/setup-geckodriver@v1
+        with:
+          install-firefox: true
+      - name: ui tests (headless Firefox)
+        run: uv run pytest -m ui
+
+  docker:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: build images and run the in-image test stage
+        # docker/test.sh builds QEMU 11.1.x from source in the image, which is slow
+        run: ENGINE=docker BASES="debian:13" bash docker/test.sh

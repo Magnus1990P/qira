@@ -1,0 +1,137 @@
+"""Shared pydantic models for QIRA core (and, from Stage 2, the API).
+
+These are the typed shapes that cross the core/API boundary. Task 10 defines them and fully
+exercises :class:`TraceMeta` (the ``<id>.meta.json`` sidecar that frees the db wrapper from
+depending on ``arch.py``); the richer query models fill in as the core grows (Tasks 11/14).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from pydantic import BaseModel, Field
+
+
+class ArchInfo(BaseModel):
+  """The register layout a reader needs, independent of the arch descriptor tables."""
+
+  name: str
+  register_names: list[str | None]
+  register_size: int
+  big_endian: bool
+
+  @property
+  def register_count(self) -> int:
+    return len(self.register_names)
+
+
+class BinaryInfo(BaseModel):
+  """What was identified about the traced binary."""
+
+  path: str
+  sha1: str
+  arch: str
+  os: str = "linux"
+  format: str = "elf"
+
+
+class TraceMeta(BaseModel):
+  """The ``<id>.meta.json`` sidecar written next to a trace.
+
+  Carries everything a reader needs to open the change log without guessing from the binary:
+  the arch/register layout, the binary identity, and the fork/replay lineage.
+  """
+
+  format_version: int = 1
+  tracer: str
+  arch: str
+  register_names: list[str | None]
+  register_size: int
+  big_endian: bool
+  binary_path: str
+  binary_sha1: str
+  parent_id: int = -1
+  start_clnum: int = 0
+  qemu_version: str | None = None
+  os: str = "linux"
+
+  @property
+  def register_count(self) -> int:
+    return len(self.register_names)
+
+  def save(self, path: str | Path) -> None:
+    """Write this metadata to ``path`` as pretty JSON."""
+    Path(path).write_text(self.model_dump_json(indent=2) + "\n")
+
+  @classmethod
+  def load(cls, path: str | Path) -> TraceMeta:
+    """Read metadata from a ``.meta.json`` file."""
+    return cls.model_validate_json(Path(path).read_text())
+
+
+class Change(BaseModel):
+  """One change-log record."""
+
+  address: int
+  data: int
+  clnum: int
+  flags: int
+  type: str
+  size: int
+
+
+class RegisterSnapshot(BaseModel):
+  """Register values at a clnum, keyed by register name."""
+
+  clnum: int
+  registers: dict[str, int]
+
+
+class MemoryBlock(BaseModel):
+  """A memory read at a clnum; ``data`` bytes are ``None`` where never written."""
+
+  clnum: int
+  address: int
+  data: list[int | None]
+
+
+class Syscall(BaseModel):
+  """One syscall from the ``_strace`` / ``_syscalls.jsonl`` sidecar."""
+
+  clnum: int
+  pid: int
+  name: str
+  args: list[int] = Field(default_factory=list)
+  ret: int | None = None
+  text: str = ""
+
+
+class PageMap(BaseModel):
+  """A mapped page and its kind (``instruction`` / ``memory`` / ``romemory``)."""
+
+  address: int
+  kind: str
+
+
+class Instruction(BaseModel):
+  """A disassembled instruction at a clnum."""
+
+  clnum: int
+  address: int
+  size: int
+  text: str = ""
+
+
+class TraceInfo(BaseModel):
+  """Summary of an opened trace."""
+
+  trace_id: int
+  minclnum: int
+  maxclnum: int
+  arch: ArchInfo
+
+
+def dumps(model: BaseModel) -> str:
+  """Stable JSON for a model (sorted keys), for fixtures and golden comparisons."""
+  return json.dumps(model.model_dump(), indent=2, sort_keys=True)

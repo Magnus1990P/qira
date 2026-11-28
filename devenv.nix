@@ -17,6 +17,9 @@
     pkgs.qemu-user
     pkgs.glib.dev
     pkgs.pkg-config
+    # WebDriver for the Selenium UI tests (tests/ui/test_ui.py, tests/ui_check.py); Selenium
+    # uses the one on PATH, so nothing is downloaded at test time. Firefox is the system one.
+    pkgs.geckodriver
   ];
 
   env = {
@@ -34,6 +37,9 @@
 
   enterShell = ''
     uv sync --quiet
+    # install the git pre-commit hook (ruff + mypy, see .pre-commit-config.yaml).
+    # idempotent; nothing is fetched here, hooks run the project's pinned tools via uv.
+    uv run pre-commit install --install-hooks >/dev/null 2>&1 || true
   '';
 
   enterTest = ''

@@ -17,23 +17,39 @@ dependencies = [
   "capstone>=5.0.6,<6",
   "pyelftools>=0.33",
   "pillow>=11",
+  "click>=8.1",              # qira.cli (Stage 1D)
+  "pydantic>=2",             # qira.core.models (Stage 1D)
 ]
 
 [project.scripts]
 qira = "qira.legacy.qira:main"
+# the new core CLI (Stage 1D); unified with `qira` in Stage 2 when the legacy launcher goes
+qira-core = "qira.cli:main"
 
 [dependency-groups]
 dev = [
   "pytest>=8",
-  "python-socketio[client]>=5.12",   # qira_tests/smoke_socketio.py
-  "selenium>=4.52.0",                 # qira_tests/test_ui.py, qira_tests/ui_check.py
+  "pytest-cov>=7.1.0",                # coverage: uv run pytest --cov
+  "python-socketio[client]>=5.12",   # tests/smoke_socketio.py
+  "selenium>=4.52.0",                 # tests/ui/test_ui.py, tests/ui_check.py
+  "ruff>=0.8",                        # lint + format (uv run ruff check / format)
+  "mypy>=1.13",                       # type check of src/qira (uv run mypy)
+  "pre-commit>=4",                    # local hooks; wired through devenv git-hooks
+]
+# Documentation autogeneration (docs-author agent). Opt-in: not installed by a plain `uv sync`.
+#   uv sync --group docs && uv run --group docs mkdocs build
+docs = [
+  "mkdocs>=1.6",
+  "mkdocs-material>=9.5",
+  "mkdocstrings[python]>=0.27",       # API reference from src/qira docstrings
+  "interrogate>=1.7",                 # docstring-coverage gate
 ]
 
 [tool.setuptools]
 # src/qira is the top-level package. The legacy code stays where it is and is installed as
 # qira.legacy (middleware/), qira.legacy.static2 (static2/) and qira.legacy.web (web/).
 package-dir = { "qira" = "src/qira", "qira.legacy" = "middleware", "qira.legacy.static2" = "static2", "qira.legacy.web" = "web" }
-packages = ["qira", "qira.legacy", "qira.legacy.qiradb", "qira.legacy.static2", "qira.legacy.web"]
+packages = ["qira", "qira.core", "qira.core.tracers", "qira.legacy", "qira.legacy.qiradb", "qira.legacy.static2", "qira.legacy.web"]
 
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }
@@ -53,4 +69,58 @@ cache-keys = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["qira_tests"]
+testpaths = ["tests"]
+# tests/ is on sys.path so modules in tests/{unit,functional,ui}/ can `from conftest import …`
+# and `import compare_traces` (the shared fixtures and the trace-diff tool at tests/ root)
+pythonpath = ["tests"]
+# every test carries one level (UPGRADE.md "Testing strategy"); `uv run pytest` runs them all,
+# `uv run pytest -m unit` is the quick run
+markers = [
+  "unit: one module in isolation; no subprocess, QEMU or network",
+  "functional: real components working together (tracer, CLI, server + client)",
+  "ui: drives the web UI in a browser (Selenium); also functional",
+]
+addopts = "--strict-markers -ra"
+
+[tool.coverage.run]
+source = ["qira"]
+branch = true
+
+# Lint + format only the modern code (src/qira and the test tree). The legacy packages
+# (middleware/qira.legacy, static2, web) and the vendored/legacy trees keep their own style
+# and are removed in Task 6, so they are excluded rather than reformatted. The house style is
+# 2-space indent, so the formatter is pinned to indent-width = 2.
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+indent-width = 2
+# force-exclude so pre-commit (which passes explicit file paths) still skips these
+force-exclude = true
+extend-exclude = [
+  "middleware", "static2", "web", "extra", "ida",
+  "tracers", "tests_manual", "tests_auto",
+]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4"]
+ignore = [
+  "E501",    # long lines (mostly strings) are left to the formatter, not failed
+  "UP031",   # keep %-formatting: it is the house style across the codebase
+]
+
+[tool.mypy]
+# src/qira is the clean-break core; the gate starts lenient here and tightens as it grows.
+# The legacy code (qira.legacy) is not type-checked.
+files = ["src/qira"]
+python_version = "3.12"
+ignore_missing_imports = true
+
+[tool.interrogate]
+# Docstring-coverage gate for the modern core (docs-author agent).  Only src/qira; the
+# legacy code is removed in Task 6.  fail-under starts lenient and rises as the core grows.
+fail-under = 0
+ignore-init-method = true
+ignore-module = false
+ignore-private = true
+ignore-magic = true
+verbose = 1

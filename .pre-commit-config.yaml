@@ -1,0 +1,36 @@
+# Local hooks that call the project's pinned tools (ruff, mypy) via uv, so there is
+# nothing to fetch and the versions match pyproject.toml / uv.lock. Install with
+#   uv run pre-commit install
+# or let devenv's git-hooks run it (see devenv.nix). Run on everything with
+#   uv run pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: mypy
+        name: mypy (src/qira)
+        entry: uv run mypy
+        language: system
+        pass_filenames: false
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: '^(samples|web/client/compatibility)/'
+      - id: end-of-file-fixer
+        exclude: '^(samples|web/client/compatibility)/'
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ["--maxkb=512"]

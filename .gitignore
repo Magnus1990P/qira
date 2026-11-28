@@ -1,4 +1,5 @@
 web/.meteor/local
+/docs/assessments
 .*.swp
 .*.swo
 tests/a.out
@@ -42,7 +43,8 @@ dist/
 *.so
 __pycache__/
 .pytest_cache/
-# Selenium Manager's driver cache for the sandbox (SE_CACHE_PATH, see UPGRADE.md rule 4)
+.coverage
+# local tool caches
 /.cache/
 
 # devenv / direnv / local settings
@@ -51,3 +53,11 @@ devenv.local.nix
 devenv.local.yaml
 .direnv/
 .env
+
+# editors / IDEs / local tool config
+.idea/
+.vscode/
+.mcp.json
+
+# mkdocs build output (docs-author agent)
+site/
