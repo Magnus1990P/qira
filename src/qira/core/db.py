@@ -1,26 +1,73 @@
 """Open a trace and answer register/memory/instruction queries.
 
-A thin wrapper over the compiled ``PyTrace`` (the standalone ``qiradb`` distribution in ``qiradb/``; Task 13 builds it as a
-standalone wheel) that takes the register layout from the trace's ``<id>.meta.json`` instead of
-from ``arch.py`` constructor arguments. When no meta file is present (e.g. a legacy capture) the
-caller supplies an :class:`~qira.core.arch.Arch` fallback.
+A thin wrapper over the compiled ``qiradb.PyTrace`` (the standalone ``qiradb`` distribution in
+``qiradb/``) that takes the register layout from the trace's ``<id>.meta.json`` instead of from
+``arch.py`` constructor arguments. When no meta file is present (e.g. a legacy capture) the caller
+supplies an :class:`~qira.core.arch.Arch` fallback.
+
+The behaviour of ``PyTrace`` itself is specified by the conformance suite in ``qiradb/tests/``.
 """
 
 from __future__ import annotations
 
 import os
 import time
+from typing import TYPE_CHECKING
 
 from qira.core import arch as _arch
+from qira.core import log as _log
 from qira.core.arch import Arch
 from qira.core.models import ArchInfo, TraceMeta
 from qiradb import PyTrace
 
+if TYPE_CHECKING:  # a TypedDict that only exists in the extension's type stub
+  from qiradb.qiradb import Change
+
 _LATEST = -1  # clnum sentinel meaning "the most recent value"
+
+# meta.json format versions this reader understands (2 = threads, Stage 1E / Task 16)
+SUPPORTED_FORMAT_VERSIONS = frozenset({1})
 
 
 def _meta_path(trace_dir: str, run_id: int) -> str:
   return os.path.join(trace_dir, "%d.meta.json" % run_id)
+
+
+def _log_tail(log_path: str) -> tuple[int, int] | None:
+  """The last clnum in the log and how many records of it qiradb must have indexed.
+
+  Returns ``(clnum, count)`` where ``count`` is the number of records from that clnum's ``I``
+  record to the end of the log (what ``fetch_changes_by_clnum(clnum)`` returns once it is fully
+  indexed), ``count == 0`` when the last clnum has no ``I`` record (``(0, 0)`` when the log has
+  an invalid or truncated record, so only one ingest pass can be waited for), or ``None`` for an
+  empty log.
+  Only the records present now are considered; a live trace may grow after this.
+  """
+  with open(log_path, "rb") as f:
+    entries = _log.get_log_length(f)
+    if not entries or entries <= 1:
+      return None
+    # walk back from the end in chunks until the start of the last clnum's records
+    end = entries
+    tail: list[_log.Change] = []
+    while end > 1:
+      start = max(1, end - 4096)
+      chunk = _log.read_log(f, seek=start, cnt=end - start)
+      if len(chunk) != end - start:  # an invalid/short record: no probe, wait for one pass
+        return (0, 0)
+      tail = chunk + tail
+      if tail[0][2] != tail[-1][2]:
+        break
+      end = start
+  last = tail[-1][2]
+  count = 0
+  for _address, _data, clnum, flags in reversed(tail):
+    if clnum != last:
+      return (last, 0)  # the last clnum has no I record
+    count += 1
+    if flags & _log.IS_START and flags & _log.IS_VALID:
+      return (last, count)
+  return (last, 0)
 
 
 class TraceDB:
@@ -30,6 +77,11 @@ class TraceDB:
   """
 
   def __init__(self, log_path: str, run_id: int, archinfo: ArchInfo, meta: TraceMeta | None = None):
+    if archinfo.register_size <= 0 or archinfo.register_count <= 0:
+      raise ValueError(
+        "invalid register layout for %s: size %d, count %d"
+        % (log_path, archinfo.register_size, archinfo.register_count)
+      )
     self.log_path = log_path
     self.run_id = run_id
     self.arch = archinfo
@@ -39,9 +91,25 @@ class TraceDB:
     )
 
   def wait_for_update(self, timeout: float = 30.0) -> None:
-    """Block until qiradb has finished its first ingest pass."""
+    """Block until qiradb has indexed every record that is in the log now.
+
+    qiradb indexes on a background thread, at most 1M records per pass, and ``did_update()``
+    turns true after **each** pass, so it alone does not mean the log is fully indexed. This
+    waits until the last clnum present at the call is indexed completely (checked with
+    ``fetch_changes_by_clnum``, which only returns indexed records). An empty log returns at
+    once. Records appended later (a live trace) are indexed as they arrive.
+    """
+    tail = _log_tail(self.log_path)
+    if tail is None:
+      return
+    last, count = tail
     end = time.time() + timeout
-    while not self._db.did_update():
+    seen_update = False
+    while True:
+      seen_update = self._db.did_update() or seen_update
+      if seen_update and self._db.get_maxclnum() >= last:
+        if count == 0 or len(self._db.fetch_changes_by_clnum(last, 0)) >= count:
+          return
       if time.time() > end:
         raise TimeoutError("qiradb did not finish indexing %s" % self.log_path)
       time.sleep(0.02)
@@ -64,7 +132,7 @@ class TraceDB:
     raw = self._db.fetch_memory(clnum, address, length)
     return [(b & 0xFF) if (b & 0x100) else None for b in raw]
 
-  def changes(self, clnum: int, limit: int = 0) -> list[dict]:
+  def changes(self, clnum: int, limit: int = 0) -> list[Change]:
     return self._db.fetch_changes_by_clnum(clnum, limit)
 
   def pmaps(self) -> dict[int, str]:
@@ -86,6 +154,21 @@ def archinfo_from_arch(a: Arch) -> ArchInfo:
   )
 
 
+def archinfo_from_meta(meta: TraceMeta, source: str = "meta.json") -> ArchInfo:
+  """Build an :class:`ArchInfo` from a trace's meta.json, rejecting formats this reader lacks."""
+  if meta.format_version not in SUPPORTED_FORMAT_VERSIONS:
+    raise ValueError(
+      "%s: meta.json format_version %d is not supported (this reader knows %s)"
+      % (source, meta.format_version, sorted(SUPPORTED_FORMAT_VERSIONS))
+    )
+  return ArchInfo(
+    name=meta.arch,
+    register_names=meta.register_names,
+    register_size=meta.register_size,
+    big_endian=meta.big_endian,
+  )
+
+
 def open_trace(
   trace_dir: str,
   run_id: int = 0,
@@ -95,8 +178,9 @@ def open_trace(
 ) -> TraceDB:
   """Open numbered trace ``run_id`` in ``trace_dir``.
 
-  Uses ``<run_id>.meta.json`` for the register layout when it exists; otherwise falls back to
-  ``arch`` (an :class:`Arch` or its name), which is required when there is no meta file.
+  Uses ``<run_id>.meta.json`` for the register layout when it exists (``arch`` is then
+  ignored); otherwise falls back to ``arch`` (an :class:`Arch` or its name), which is required
+  when there is no meta file. With ``wait`` it returns once the log present now is indexed.
   """
   log_path = os.path.join(trace_dir, str(run_id))
   meta_path = _meta_path(trace_dir, run_id)
@@ -104,12 +188,7 @@ def open_trace(
   meta: TraceMeta | None = None
   if os.path.exists(meta_path):
     meta = TraceMeta.load(meta_path)
-    archinfo = ArchInfo(
-      name=meta.arch,
-      register_names=meta.register_names,
-      register_size=meta.register_size,
-      big_endian=meta.big_endian,
-    )
+    archinfo = archinfo_from_meta(meta, meta_path)
   elif arch is not None:
     a = arch if isinstance(arch, Arch) else _arch.by_name(arch)
     archinfo = archinfo_from_arch(a)
