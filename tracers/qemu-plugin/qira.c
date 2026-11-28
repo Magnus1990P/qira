@@ -8,8 +8,8 @@
  *   <dir>/<run>               24-byte change log  (middleware/qira_log.py, qiradb)
  *   <dir>/<id>_strace         "<clnum> <pid> name(args) = ret"  (resolved syscall names)
  *   <dir>/<id>_syscalls.jsonl one JSON object per syscall {clnum,pid,nr,name,args,ret}
- *   <dir>/<id>_base           "<start>-<end> <file_offset_hex> <host_path>"  (main binary)
- *   <asm>                     "<pc_hex>:  <disassembly>"   (shared asm file)
+ *   <dir>/<id>_base           "<start>-<end> <file_offset_hex> <host_path>"  (main + libs + env)
+ *   <dir>/<id>_asm            "<pc_hex>:  <disassembly>"   (per-run, populated when QEMU disassembles)
  *
  * Scope of this version: x86_64 Linux. Records I (instruction start), L/S (memory
  * load/store with values) and W (register writes, by diffing). No R (register reads:
@@ -578,7 +578,11 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     stracef = fopen(fn, "w");
     snprintf(fn, sizeof(fn), "%s/%d_syscalls.jsonl", dir, g_id);
     syscallsf = fopen(fn, "w");
-    asmf = fopen(asm_path, "a");             /* shared asm file, append like the legacy */
+    /* per-run <id>_asm (no shared /tmp/qira_asm, no flock between concurrent runs). The
+     * legacy asm= path is still accepted but unused; the core reads <id>_asm. */
+    snprintf(fn, sizeof(fn), "%s/%d_asm", dir, g_id);
+    asmf = fopen(fn, "w");
+    (void)asm_path;
 
     reg_buf = g_byte_array_new();
     asm_seen = g_hash_table_new(g_direct_hash, g_direct_equal);
