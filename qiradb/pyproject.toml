@@ -1,0 +1,41 @@
+# qiradb: QIRA's trace database (C++ reader of the change log, Cython binding).
+# A standalone distribution so it builds as its own wheel (Stage 1C, Task 13) and so a later
+# backend (Stage 4: Rust/PyO3) can replace it behind the same API. The contract is the
+# conformance suite in qiradb/tests/.
+#
+#   uv build --package qiradb --wheel           # from the repo root -> dist/qiradb-*.whl
+#   uv run pytest qiradb/tests                  # conformance suite + benchmarks
+[build-system]
+requires = ["setuptools>=75", "Cython>=3.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qiradb"
+version = "1.4.0"
+description = "QIRA trace database: indexes a QIRA change log for register/memory/instruction queries"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+# Trace/ only holds the C++ sources and the .pxd that qiradb.pyx cimports; it is not a package
+packages = ["qiradb"]
+# ship only the compiled module, its stub and py.typed, not the C++/Cython sources
+include-package-data = false
+
+[tool.setuptools.package-data]
+# the type stub of the compiled module (PEP 561)
+qiradb = ["py.typed", "*.pyi"]
+
+[tool.uv]
+# rebuild the extension when its sources change
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "setup.py" },
+  { file = "src/qiradb/**/*.pyx" },
+  { file = "src/qiradb/**/*.pxd" },
+  { file = "src/qiradb/**/*.cpp" },
+  { file = "src/qiradb/**/*.h" },
+]

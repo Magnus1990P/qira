@@ -1,0 +1,5 @@
+# the sdist must carry the C++ sources and the .pxd that qiradb.pyx cimports
+recursive-include src/qiradb *.pyx *.pxd *.pyi *.cpp *.h py.typed
+include README.md
+# the conformance suite needs the repo's fixtures and qira.core; it is not part of the sdist
+prune tests

@@ -37,7 +37,9 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 
-from qira.legacy import arch, qira_log, qiradb
+from qira.legacy import arch, qira_log
+
+import qiradb
 
 # arch descriptor tables: [regname_list, regsize, is_big_endian, arch_name, ...]
 ARCHES = {
@@ -251,7 +253,7 @@ def export_queries(
 
   ``logpath`` is the trace log file itself (e.g. ``golden/loop/0`` or the
   single-file ``fixtures/bin/hello_trace``) and ``trace_index`` its numeric id.
-  Reads it with the in-repo :class:`qira.legacy.qiradb.PyTrace` (the same reader
+  Reads it with the in-repo :class:`qiradb.PyTrace` (the same reader
   the web middleware uses), so the exported JSON is exactly what QIRA serves for
   that capture.  Used to build the Task 9 golden fixtures: the committed JSON is
   regenerated from the committed trace bytes and compared, which detects

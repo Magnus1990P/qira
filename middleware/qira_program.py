@@ -12,7 +12,7 @@ from hashlib import sha1
 from urllib.parse import unquote
 
 import struct
-from . import qiradb
+import qiradb
 
 from . import arch
 

@@ -2,7 +2,9 @@ import os
 
 import pytest
 from conftest import HELLO_TRACE, LEGACY, LOOP_CHANGES, RBP, RIP, RSP, STACK, wait_for_update
-from qira.legacy import qira_log, qiradb
+from qira.legacy import qira_log
+
+import qiradb
 
 pytestmark = pytest.mark.unit
 

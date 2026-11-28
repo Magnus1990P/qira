@@ -1,6 +1,6 @@
 """Open a trace and answer register/memory/instruction queries.
 
-A thin wrapper over the compiled ``PyTrace`` (today ``qira.legacy.qiradb``; Task 13 builds it as a
+A thin wrapper over the compiled ``PyTrace`` (the standalone ``qiradb`` distribution in ``qiradb/``; Task 13 builds it as a
 standalone wheel) that takes the register layout from the trace's ``<id>.meta.json`` instead of
 from ``arch.py`` constructor arguments. When no meta file is present (e.g. a legacy capture) the
 caller supplies an :class:`~qira.core.arch.Arch` fallback.
@@ -14,7 +14,7 @@ import time
 from qira.core import arch as _arch
 from qira.core.arch import Arch
 from qira.core.models import ArchInfo, TraceMeta
-from qira.legacy.qiradb import PyTrace
+from qiradb import PyTrace
 
 _LATEST = -1  # clnum sentinel meaning "the most recent value"
 
