@@ -1,0 +1,109 @@
+4003e0:  sub rsp, 8
+4003e4:  mov rax, qword ptr [rip + 0x200c0d]
+4003eb:  test rax, rax
+4003ee:  je 0x4003f5
+4003f5:  add rsp, 8
+4003f9:  ret
+400400:  push qword ptr [rip + 0x200c02]
+400406:  jmp qword ptr [rip + 0x200c04]
+400410:  jmp qword ptr [rip + 0x200c02]
+400416:  push 0
+40041b:  jmp 0x400400
+400420:  jmp qword ptr [rip + 0x200bfa]
+400426:  push 1
+40042b:  jmp 0x400400
+400440:  xor ebp, ebp
+400442:  mov r9, rdx
+400445:  pop rsi
+400446:  mov rdx, rsp
+400449:  and rsp, 0xfffffffffffffff0
+40044d:  push rax
+40044e:  push rsp
+40044f:  mov r8, 0x4005e0
+400456:  mov rcx, 0x400570
+40045d:  mov rdi, 0x400536
+400464:  call 0x400420
+400470:  mov eax, 0x601047
+400475:  push rbp
+400476:  sub rax, 0x601040
+40047c:  cmp rax, 0xe
+400480:  mov rbp, rsp
+400483:  jbe 0x4004a0
+4004a0:  pop rbp
+4004a1:  ret
+4004b0:  mov esi, 0x601040
+4004b5:  push rbp
+4004b6:  sub rsi, 0x601040
+4004bd:  sar rsi, 3
+4004c1:  mov rbp, rsp
+4004c4:  mov rax, rsi
+4004c7:  shr rax, 0x3f
+4004cb:  add rsi, rax
+4004ce:  sar rsi, 1
+4004d1:  je 0x4004e8
+4004e8:  pop rbp
+4004e9:  ret
+4004f0:  cmp byte ptr [rip + 0x200b49], 0
+4004f7:  jne 0x40050a
+4004f9:  push rbp
+4004fa:  mov rbp, rsp
+4004fd:  call 0x400470
+400502:  pop rbp
+400503:  mov byte ptr [rip + 0x200b36], 1
+40050a:  repz ret
+400510:  mov edi, 0x600e20
+400515:  cmp qword ptr [rdi], 0
+400519:  jne 0x400520
+40051b:  jmp 0x4004b0
+400536:  push rbp
+400537:  mov rbp, rsp
+40053a:  sub rsp, 0x10
+40053e:  mov dword ptr [rbp - 4], 0
+400545:  jmp 0x40055f
+400547:  mov eax, dword ptr [rbp - 4]
+40054a:  mov esi, eax
+40054c:  mov edi, 0x4005f4
+400551:  mov eax, 0
+400556:  call 0x400410
+40055b:  add dword ptr [rbp - 4], 1
+40055f:  cmp dword ptr [rbp - 4], 4
+400563:  jle 0x400547
+400565:  leave
+400566:  ret
+400570:  push r15
+400572:  push r14
+400574:  mov r15d, edi
+400577:  push r13
+400579:  push r12
+40057b:  lea r12, [rip + 0x20088e]
+400582:  push rbp
+400583:  lea rbp, [rip + 0x20088e]
+40058a:  push rbx
+40058b:  mov r14, rsi
+40058e:  mov r13, rdx
+400591:  xor ebx, ebx
+400593:  sub rbp, r12
+400596:  sub rsp, 8
+40059a:  sar rbp, 3
+40059e:  call 0x4003e0
+4005a3:  test rbp, rbp
+4005a6:  je 0x4005c6
+4005a8:  nop dword ptr [rax + rax]
+4005b0:  mov rdx, r13
+4005b3:  mov rsi, r14
+4005b6:  mov edi, r15d
+4005b9:  call qword ptr [r12 + rbx*8]
+4005bd:  add rbx, 1
+4005c1:  cmp rbx, rbp
+4005c4:  jne 0x4005b0
+4005c6:  add rsp, 8
+4005ca:  pop rbx
+4005cb:  pop rbp
+4005cc:  pop r12
+4005ce:  pop r13
+4005d0:  pop r14
+4005d2:  pop r15
+4005d4:  ret
+4005e4:  sub rsp, 8
+4005e8:  add rsp, 8
+4005ec:  ret

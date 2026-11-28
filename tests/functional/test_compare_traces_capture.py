@@ -3,9 +3,11 @@ legacy reference capture with compare_traces.
 
 Skipped unless an upstream qemu-x86_64, the built plugin, and samples/legacy/0
 are all present. Documents, as assertions, the differences Task 2 classifies:
-the main-binary instruction sequence is identical, while the plugin currently
-emits no R records and maps fewer modules. Syscall-name resolution and the
-_syscalls.jsonl sidecar landed in Task 11 and are asserted here.
+the main-binary instruction sequence is identical. Task 11 added syscall-name
+resolution, the _syscalls.jsonl sidecar, library/_env modules and kernel-write
+S records; Task 11b added register fidelity -- full W (rip every instruction,
+segment selectors) and R records derived from capstone -- so the former "plugin
+gap" assertions are inverted here to require those records to be present.
 """
 
 import os
@@ -52,6 +54,11 @@ def port_capture(tmp_path, monkeypatch):
   while not (d / "0").exists() or (d / "0").stat().st_size < 0x18:
     assert time.time() < deadline, "tracer wrote no log"
     time.sleep(0.05)
+  # the R records are derived in the core (the plugin API cannot see register reads); run
+  # that post-pass, as qira.core.tracers.qemu_plugin does, so the capture is complete.
+  from qira.core import arch, regaccess
+
+  regaccess.annotate_reads(str(d), 0, arch.X86_64)
   return d
 
 
@@ -65,13 +72,46 @@ def test_main_instruction_sequence_is_identical(port_capture):
   assert legacy.type_counts()["I"] == port.type_counts()["I"] == 149
 
 
-def test_remaining_plugin_gaps(port_capture):
-  """The register-read (R) records are still derived in core, not emitted here (Task 11 WIP)."""
+def test_register_reads_and_writes_present(port_capture):
+  """Task 11b: R records (capstone-derived) and full W records are now present.
+
+  Both sides carry R and W, so the Task 2 "B has no R records" note is gone. Values differ by
+  ASLR and libc version (Task 2), so only presence/structure is asserted here.
+  """
+  from qira.legacy import qira_log
+
   legacy = ct.load_trace(LEGACY, "0")
   port = ct.load_trace(str(port_capture), "0")
-  assert legacy.type_counts()["R"] > 0
-  assert port.type_counts()["R"] == 0
-  assert "no R records" in ct.cmp_type_counts(legacy, port)[0]
+  assert port.type_counts()["R"] > 0
+  assert port.type_counts()["W"] > 0
+  # the cmp header no longer flags a missing record type on either side
+  assert "no R records" not in ct.cmp_type_counts(legacy, port)[0]
+
+  with open(port_capture / "0", "rb") as f:
+    changes = qira_log.read_log(f)
+  # RIP (index 16 -> offset 128) is written on every one of the 149 instructions
+  rip_writes = sum(
+    1 for a, _d, _c, fl in changes if qira_log.flag_to_type(fl) == "W" and a == 16 * 8
+  )
+  assert rip_writes == 149
+  # the segment selectors / TLS bases (indices 22..29 -> offsets 176..232) are recorded
+  seg_writes = {
+    a for a, _d, _c, fl in changes if qira_log.flag_to_type(fl) == "W" and 176 <= a <= 232
+  }
+  assert seg_writes, "no segment/TLS-base W records"
+
+
+def test_asm_file_is_populated(port_capture):
+  """Task 11b: the core pass fills <id>_asm from capstone when the plugin left it empty.
+
+  The nixpkgs qemu-user has no built-in disassembler, so the plugin's _asm is empty; the core
+  (qira.core.regaccess) writes it from capstone in the "<pc>:  <text>" form the reader wants.
+  """
+  asm = (port_capture / "0_asm").read_text(errors="replace").splitlines()
+  assert asm, "0_asm is empty"
+  pc0, _, text0 = asm[0].partition(":")
+  int(pc0, 16)  # first field is a hex pc
+  assert text0.strip()  # followed by disassembly text
 
 
 def test_base_tracks_libraries_and_env(port_capture):

@@ -24,7 +24,7 @@ def test_by_name_and_aliases():
 
 def test_register_counts_match_legacy():
   # same counts the legacy arch.py / qiradb use
-  assert arch.X86_64.register_count == 17
+  assert arch.X86_64.register_count == 30  # 17 GPRs+rip, eflags, 4 pads, 6 segs, fs/gs base
   assert arch.I386.register_count == 9
   assert arch.ARM.register_count == 16
   assert arch.AARCH64.register_count == 41  # 8 pads + x0..x31 + pc
