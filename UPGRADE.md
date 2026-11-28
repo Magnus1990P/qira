@@ -15,7 +15,7 @@ replacements exist). The work is done in this order; each step must leave the pr
 | 3 | Stage 0 | Baseline, golden traces, repo hygiene, CI (Tasks 8–9) — **done** | — |
 | 4 | Stage 1 | **Core**: full QEMU plugin tracer (1A), Wine path for Windows (1B), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) — **split into Tasks 10–17** | 0 |
 | 5 | Task 7 | Port the remaining Python 2 code that is kept: angr tracer, concrete executor (on `qira.core`), IDA plugin, test scripts | Stage 1 |
-| 6 | Stage 2 | **Server**: FastAPI + pydantic, click CLI, pydantic-settings/.env, WebSocket streaming, Docker; a temporary Socket.IO adapter keeps the current `web/` UI working | 1 |
+| 6 | Stage 2 | **Server**: FastAPI + pydantic, click CLI, pydantic-settings/.env, WebSocket streaming, Docker; a temporary Socket.IO adapter keeps the current `web/` UI working — **split into Tasks 18–23** | 1 |
 | 7 | Task 6 | **Remove the legacy code** (everything but `web/`) | Stage 2, Task 7 |
 | 8 | Task 4 | Install on Debian 13 (`install.sh`: uv tool + QEMU + plugin) for the modern stack | Task 6 |
 | 9 | Stage 3 | **Update the UI**: React + TypeScript on the v1 API, built and refined while the user tests; removes `web/` and the Socket.IO adapter | 2, Task 6 |
@@ -37,7 +37,7 @@ Tasks are listed in the [Task queue](#task-queue-debian-13-track); stages have t
 
 ---
 
-## Status, open issues and assumptions (updated 2026-11-27)
+## Status, open issues and assumptions (updated 2026-11-28)
 
 ### Done so far
 
@@ -60,24 +60,29 @@ All merged into `develop`. Details and verification are in the task reports.
 | Task 8: Stage 0 CI & packaging | `feature/stage0-ci` | ruff (lint+format) + mypy + pre-commit gates; GitHub Actions (`.github/workflows/ci.yml`) replacing Travis; the suite moved to `tests/{unit,functional,ui}/`. [Report](docs/tasks/8-stage0-ci.md). |
 | Task 9: Stage 0 golden fixtures | `feature/stage0-ci` | `compare_traces.py export` (JSON query export); committed golden fixtures for `loop` (plugin capture) and `hello_trace` (i386) under `tests/fixtures/golden/`, checked by `tests/functional/test_golden.py`. Autogen binaries blocked on Task 7 / podman. [Report](docs/tasks/9-stage0-golden.md). |
 | docs-author agent | `feature/stage0-ci` | Agent + opt-in `docs` dep group (mkdocs + mkdocstrings + interrogate) that autogenerates the `src/qira` API reference and tracks docstring coverage; `mkdocs.yml` + `docs/` scaffold. |
+| Task 10: core foundation (Stage 1D pt) | `feature/core-foundation` | `src/qira/core` spine — `log.py`, `arch.py` (frozen descriptors unifying the four scattered legacy arch sources; no runtime mutation), `models.py` (pydantic, incl. `TraceMeta`/`<id>.meta.json`), `db.py` (qiradb wrapper reading `meta.json`), `tracers/{base,qemu_plugin}.py`, `config.py`, and the `qira-core trace` CLI. [Report](docs/tasks/10-core-foundation.md). |
+| Task 11 (partial): tracer sidecars & memory fidelity (Stage 1A) | `feature/tracer-x86-records` | Plugin now resolves syscall names + writes `<id>_syscalls.jsonl`; tracks library mmaps and dumps the `_env` region into `<id>_base`; records kernel-written buffers as `S` changes; writes a per-run `<id>_asm`. **Register fidelity (full `W`/eflags, `R` records) and the golden refresh are not done** — see Task 11b. |
+| CI / Docker build fixes | `fix/build-ci` | GitHub Actions `ui` job uses `setup-firefox@v1` + `setup-geckodriver@latest`; the Docker `test` stage installs QEMU's glib runtime deps; two tests made robust to a non-editable, `QIRA_TRACER_DIR`-set image. The Docker image builds and the UI runs end-to-end (user-verified in a browser). |
+| Web static serving fix | `fix/web-static-serving` | `serve()` uses Flask `send_file`, fixing large static files truncating under the dev server (`NS_ERROR_NET_PARTIAL_TRANSFER`, the blank Docker UI) and fonts served as `text/html`. Superseded by the Stage 2 FastAPI server. |
 
-Tests: `uv run pytest` → 60 passed (`-m unit` 36, `-m functional` 24, of which `-m ui` 1). `./qira`
-traces x86_64 binaries live with the plugin (build it with `make -C tracers/qemu-plugin` in the
-devenv shell).
+Tests: `uv run pytest` → 88 passed (`-m unit` + `-m functional`, 1 `ui`). `./qira` traces x86_64
+binaries live with the plugin (build it with `make -C tracers/qemu-plugin` in the devenv shell); the
+new core traces via `qira-core trace BINARY`.
 
 ### What is next
 
-The order is the table at the top of this file. Tasks 1–3, 5 and **Stage 0** (Tasks 8–9) are done
-and merged into `develop`. Next:
+The order is the table at the top of this file. Tasks 1–3, 5, **Stage 0** (8–9) and **Task 10**
+(core foundation) are done and merged, and **Task 11** has landed its sidecar/memory half (syscall
+names + jsonl, library `_base`, `_env`, kernel-write `S`, per-run `_asm`). Next, in **Stage 1**:
 
-1. **Stage 1 — Core** (§3), now split into **Tasks 10–17** in the queue — start with **Task 10**
-   (core foundation); recommended order 10 → 11 → 13 → 14 → 12 → 15 → 16 → 17. These cover the full
-   plugin tracer (1A: `R` records, kernel writes, `meta.json`, library `_base`, syscall names,
-   `_env`, per-run `_asm`, multi-arch, fork/replay), the Wine path (1B), the qiradb build +
-   conformance suite (1C), the Python 3 core package (1D) and multithreaded programs (1E). The
-   Stage 1A work list is confirmed by the Task 2 data (the known gaps).
-2. After Stage 1, **Task 7** ports the Python 2 code that is kept (angr tracer, concrete executor,
-   IDA plugin, test scripts); it must be done before Task 6.
+1. **Task 11b** — register fidelity: full `W` (eflags/segments, which needs an eflags slot in
+   `core/arch.py` and the qiradb `register_count`), `R` records (capstone `regs_access`), then
+   **refresh `tests/fixtures/golden/loop/`** and finish inverting the gap assertions.
+2. Then the rest of Stage 1: **Task 13** (qiradb wheel + conformance), **Task 14** (core package —
+   rest), **Task 12** (multi-arch), **Task 15** (fork/replay), **Task 16** (threads), **Task 17**
+   (Wine spike). Recommended order: 11b → 13 → 14 → 12 → 15 → 16 → 17.
+3. After Stage 1, **Task 7** ports the kept Python 2 code; then **Stage 2** (§4) moves the server to
+   FastAPI (now broken into **Tasks 18–23** in the queue).
 
 The tracer decision (QEMU TCG plugin, QEMU 11.1.x) was signed off by the user on 2026-11-15.
 
@@ -99,7 +104,7 @@ Fixed issues (I6, I7, I8, and most of I4) were removed from this table; see "Don
 | I5 | `install.sh` still uses Python 2 and `requirements.txt`. `docker/Dockerfile` was rewritten for the port (Debian 13 / Ubuntu 26.04) but has not been built yet. | The `qira-legacy` image must be built from a commit before Task 1 (e.g. `862c3aa`). The user runs `docker/test.sh` once and reports the result. | Task 4 (`install.sh`), Stage 2 (compose, qiradb wheel, frontend, Wine). |
 | I9 | Claude's commands do not go through direnv, so `uv` and the `.env` settings are not loaded automatically. | Commands must set them explicitly. | Rule 4. |
 | I10 | `.venv/` is built against the Nix Python (`/nix/store/…`), which does not search Debian's library paths. | After `devenv update` the next shell entry re-syncs `.venv`; do not mix with a Debian-Python `.venv`. Wheels that link system libraries need care (Pillow → `libz.so.1`, handled in `qira_analysis.py`, checked by `test_startup.py`). | Rule 4. |
-| I11 | The legacy UI always tries the IDA plugin bridge on `ws://localhost:3003` and logs a connection error when IDA is not running. | Harmless console noise (same as the legacy UI); `ui_check.py` ignores it. | Stage 3 (new frontend) or TODO.md (IDA integration). |
+| I11 | The legacy UI hardcodes the IDA plugin bridge at `ws://localhost:3003`. When the UI is viewed from another machine (e.g. browsing `devserver-01:3002` from a laptop) `localhost` is the viewer's machine, so it always fails; with no IDA it fails anyway. | Harmless console noise, no IDA data (the main socket.io uses the page origin, so trace data still loads); `ui_check.py` ignores it. | Stage 3 frontend makes the bridge host configurable / optional; TODO.md (IDA integration). |
 
 ### Assumptions
 
@@ -159,22 +164,28 @@ removed from this list; their reports stay in `docs/tasks/`.
 | # | Task | Branch | Needs in `develop` | Needs from the user first |
 |---|------|--------|--------------------|---------------------------|
 | 10 | [x] Stage 1D core foundation: `src/qira/core` spine (`log`/`arch`/`models`+meta.json/`config`/`db`/`tracers`) and a minimal `qira trace` CLI over the existing x86_64 plugin ([report](docs/tasks/10-core-foundation.md)) | `feature/core-foundation` | Stage 0 | — |
-| 11 | [ ] Stage 1A x86_64 trace fidelity: per-run `_asm`, full `W`, kernel-write `S`, syscall names + `_syscalls.jsonl`, `_env`, interpreter/mmap `_base`, `R` records; refresh `golden/loop` | `feature/tracer-x86-records` | Task 10 | — |
-| 12 | [ ] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc; CMake/Meson build; widen Docker `QEMU_TARGETS`; per-arch golden fixtures | `feature/tracer-multiarch` | Tasks 10, 11 | Optionally add cross-compilers to `devenv.nix` (else use the committed `tests_manual/` ELFs) |
+| 11 | [x] Stage 1A x86_64 trace sidecars & memory fidelity: syscall names + `_syscalls.jsonl`, library/mmap `_base`, `_env`, kernel-write `S`, per-run `_asm` (see "Done so far") | `feature/tracer-x86-records` | Task 10 | — |
+| 11b | [ ] Stage 1A x86_64 register fidelity: full `W` (eflags/segments → add an eflags slot to `core/arch.py` + the qiradb `register_count`), `R` records (capstone `regs_access`), then refresh `tests/fixtures/golden/loop/` and invert the remaining gap assertions | `feature/tracer-registers` | Task 11 | — |
 | 13 | [ ] Stage 1C qiradb wheel + conformance suite (`qiradb/tests/`) + benchmarks; `core/db.py` reads `meta.json` | `feature/qiradb-conformance` | Task 10 | Build/run the Docker wheel stage with podman (user-only) |
 | 14 | [ ] Stage 1D core package — rest: `binary`/`program`/`trace`/`analysis`/`static`; full `qira trace` | `feature/core-rest` | Tasks 10, 11 | — |
+| 12 | [ ] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc; CMake/Meson build; widen Docker `QEMU_TARGETS`; per-arch golden fixtures | `feature/tracer-multiarch` | Tasks 10, 11 | Optionally add cross-compilers to `devenv.nix` (else use the committed `tests_manual/` ELFs) |
 | 15 | [ ] Stage 1A fork-at-clnum replay (`parent`/`start_clnum`/`id`, syscall filter, `_mods`, write APIs) + guest `fork()` | `feature/tracer-fork` | Tasks 11, 14 | — |
 | 16 | [ ] Stage 1E multithreaded programs: per-vCPU plugin, `_threads.jsonl`/`_tidmap`, per-thread qiradb, core `ThreadInfo` | `feature/threads` | Tasks 11, 13, 14 | — |
 | 17 | [ ] Stage 1B Windows pt 1 — Wine-under-QEMU spike (go/no-go) + PE module tracking | `feature/wine-spike` | Tasks 12, 14 | — |
 | 7 | [ ] Port the remaining Python 2 code that is kept (angr tracer, concrete executor, IDA plugin, test scripts) to Python 3 | `feature/py3-residual` | Stage 1 | Enter the devenv shell once if `devenv.nix` gains `bap` (step 4) |
+| 18 | [ ] Stage 2 config + CLI: pydantic-settings `Settings` (upgrades the Task 10 `config.py` stub), click `qira run/serve/trace/clean/config`, extend `.env.example` | `feature/server-config-cli` | Stage 1 | — |
+| 19 | [ ] Stage 2 REST API: FastAPI `/api/v1` on `qira.core`, pydantic models (reuse `core/models.py`), the §4 endpoint table, OpenAPI | `feature/server-rest` | Tasks 14, 18 | — |
+| 20 | [ ] Stage 2 WebSocket streaming: `/api/v1/ws` (pydantic discriminated-union envelope), `TraceWatcher` lifespan task (replaces `mwpoll`), `run.stdin/stdout/exited` | `feature/server-ws` | Task 19 | — |
+| 21 | [ ] Stage 2 Socket.IO adapter for `web/`: `server/legacy_socketio.py` implementing the §1 events on the core + serving `web/` statics (FastAPI `StaticFiles`, subsumes the `send_file` patch); `test_ui.py` runs against it | `feature/server-socketio-adapter` | Tasks 19, 20 | — |
+| 22 | [ ] Stage 2 network services: `core/tracers/socat.py` asyncio TCP server (`qira run --server`, fork port) | `feature/server-socat` | Tasks 15, 18 | — |
+| 23 | [ ] Stage 2 Docker + compose + API tests: `docker-compose.yml`, healthcheck, `qiradb-build` wheel stage, httpx/Starlette tests | `feature/server-docker` | Tasks 13, 19–22 | — |
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-Tasks 2, 8 and 9 (Stage 0) are done; their reports are in `docs/tasks/`. **Stage 1** (§3) is next,
-split into **Tasks 10–17** — start with **Task 10** (core foundation); the recommended order is
-10 → 11 → 13 → 14 → 12 → 15 → 16 → 17 (dependencies are in the "Needs in `develop`" column). Stage 2
-follows, and Task 7 comes between Stage 1 and Task 6 (see the order at the top). Run one task per
-session.
+**Stage 1** (§3) is split into Tasks 10–17; Task 10 and Task 11's sidecar/memory half are done, so
+**Task 11b** (register fidelity) is next, then 13 → 14 → 12 → 15 → 16 → 17. **Stage 2** (§4, the
+FastAPI server) is split into **Tasks 18–23** and runs after Task 7. Dependencies are in the "Needs
+in `develop`" column; done tasks keep their reports in `docs/tasks/`. Run one task per session.
 
 ### Rules for every task
 
@@ -864,6 +875,12 @@ show the threads of `threads.c`.
 Docker deployment. The legacy `web/` frontend is not ported to the new API; instead a thin,
 temporary **Socket.IO adapter** keeps it working (see below), so there is a usable UI after Task 6
 removes the legacy backend and until Stage 3 replaces `web/`.
+
+> This section is the **design reference**. The actionable one-session units are **Tasks 18–23** in
+> the [Task queue](#task-queue-debian-13-track): config+CLI → Task 18; REST API → Task 19; WebSocket
+> streaming → Task 20; Socket.IO adapter (serves `web/` properly, retiring the legacy Flask
+> `serve()` + the `send_file` patch) → Task 21; `--server`/socat → Task 22; Docker/compose/API
+> tests → Task 23. It builds on `qira.core` (Stage 1D, Tasks 10/14) and reuses `core/models.py`.
 
 ### Configuration (`src/qira/config.py`)
 
