@@ -78,13 +78,16 @@ and opens a trace for queries and analyses through `qira.core` (`Program`/`Trace
 
 The order is the table at the top of this file. Tasks 1–3, 5, **Stage 0** (8–9), **Task 10**
 (core foundation), **Task 11 + 11b** (x86_64 trace fidelity: sidecars, memory, and full
-register `W`/`R`), **Task 13** (qiradb wheel + conformance) and **Task 14** (core package — rest)
-are done; Task 13's Docker stage still has to be built by the user. Next, in **Stage 1**:
+register `W`/`R`), **Task 12** (multi-arch tracer), **Task 13** (qiradb wheel + conformance) and
+**Task 14** (core package — rest) are done; the Docker stages (13, and Task 12's widened
+`QEMU_TARGETS`/Meson build) still have to be built by the user. Next, in **Stage 1**:
 
-1. The rest of Stage 1: **Task 12** (multi-arch), **Task 15** (fork/replay), **Task 16** (threads),
-   **Task 17** (Wine spike). Recommended order: 12 → 15 → 16 → 17.
-   * Carry-over for **Task 12**: `core/regaccess.py`'s sub-register map and rip-skip are x86-specific;
-     make them arch-driven (capstone `regs_access` itself is arch-agnostic).
+1. The rest of Stage 1: **Task 15** (fork/replay), **Task 16** (threads), **Task 17** (Wine spike).
+   Recommended order: 15 → 16 → 17.
+   * Done in **Task 12**: `core/regaccess.py`'s sub-register map and pc-skip are now arch-driven
+     (`Arch.capstone_aliases`/`read_skip`). capstone's `regs_access` covers x86/arm/aarch64 only, so
+     mips/ppc/riscv64 get no `R` records; the QEMU mips target also exposes no registers through the
+     plugin API, so mips records I/L/S and the pc only (see the Task 12 report).
    * Open, out of scope for Stage 1A: `EFLAGS` arithmetic condition codes are not observable through
      the QEMU 11.1 plugin register API (see the Task 11b report). Revisit only if the UI needs them.
 3. After Stage 1, **Task 7** ports the kept Python 2 code; then **Stage 2** (§4) moves the server to
@@ -174,7 +177,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 11b | [x] Stage 1A x86_64 register fidelity: full `W` (eflags/segment slots in `core/arch.py` → 30-slot layout; rip written per-instruction as the current pc), `R` records derived in `core/regaccess.py` (capstone `regs_access`, folded into the log) + capstone-filled `_asm`, PIE `_base` bias; golden `loop/` refreshed, gap assertions inverted ([report](docs/tasks/11b-tracer-registers.md)) | `feature/tracer-registers` | Task 11 | — |
 | 13 | [x] Stage 1C qiradb wheel + conformance suite (`qiradb/tests/`) + benchmarks; `core/db.py` reads `meta.json` ([report](docs/tasks/13-qiradb-conformance.md); the Docker `qiradb-build` stage still needs a podman run by the user) | `feature/qiradb-conformance` | Task 10 | Build/run the Docker wheel stage with podman (user-only) |
 | 14 | [x] Stage 1D core package — rest: `binary`/`program`/`trace`/`analysis`/`static`; `qira info`/`show` ([report](docs/tasks/14-core-rest.md)) | `feature/core-rest` | Tasks 10, 11 | — |
-| 12 | [ ] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc; CMake/Meson build; widen Docker `QEMU_TARGETS`; per-arch golden fixtures | `feature/tracer-multiarch` | Tasks 10, 11 | Optionally add cross-compilers to `devenv.nix` (else use the committed `tests_manual/` ELFs) |
+| 12 | [x] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc/riscv64; Meson build; widened Docker `QEMU_TARGETS`; per-arch golden fixtures ([report](docs/tasks/12-tracer-multiarch.md); Docker build still needs a podman run by the user) | `feature/tracer-multiarch` | Tasks 10, 11 | Build/run the widened Docker image with podman (user-only) |
 | 15 | [ ] Stage 1A fork-at-clnum replay (`parent`/`start_clnum`/`id`, syscall filter, `_mods`, write APIs) + guest `fork()` | `feature/tracer-fork` | Tasks 11, 14 | — |
 | 16 | [ ] Stage 1E multithreaded programs: per-vCPU plugin, `_threads.jsonl`/`_tidmap`, per-thread qiradb, core `ThreadInfo` | `feature/threads` | Tasks 11, 13, 14 | — |
 | 17 | [ ] Stage 1B Windows pt 1 — Wine-under-QEMU spike (go/no-go) + PE module tracking | `feature/wine-spike` | Tasks 12, 14 | — |
@@ -188,8 +191,8 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-**Stage 1** (§3) is split into Tasks 10–17; Tasks 10, 11, 11b, 13 and 14 are done, so **Task 12**
-(tracer multi-arch) is next, then 15 → 16 → 17. **Stage 2** (§4, the
+**Stage 1** (§3) is split into Tasks 10–17; Tasks 10, 11, 11b, 12, 13 and 14 are done, so **Task 15**
+(fork/replay) is next, then 16 → 17. **Stage 2** (§4, the
 FastAPI server) is split into **Tasks 18–23** and runs after Task 7. Dependencies are in the "Needs
 in `develop`" column; done tasks keep their reports in `docs/tasks/`. Run one task per session.
 

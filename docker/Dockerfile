@@ -15,8 +15,8 @@
 ARG BASE=debian:13
 # QEMU release the plugin is built against (docs/tracer-assessment.md: pin 11.1.x)
 ARG QEMU_TAG=v11.1.3
-# linux-user targets to build; the plugin tracer supports x86_64 so far (Stage 1A adds more)
-ARG QEMU_TARGETS=x86_64-linux-user
+# linux-user targets to build; the data-driven plugin tracer supports all of these (Task 12)
+ARG QEMU_TARGETS=x86_64-linux-user,i386-linux-user,arm-linux-user,aarch64-linux-user,mips-linux-user,mipsel-linux-user,ppc-linux-user,riscv64-linux-user
 ARG UV_VERSION=0.13
 # zip timestamps of the qiradb wheel; with the build path mapped away (qiradb/setup.py) the same
 # sources, base image and compiler give a byte-identical wheel
@@ -40,7 +40,8 @@ RUN ../configure --prefix=/opt/qemu --target-list="${QEMU_TARGETS}" --enable-plu
  && make -j"$(nproc)" \
  && make install
 COPY tracers/qemu-plugin /src/qemu-plugin
-RUN make -C /src/qemu-plugin libqira.so QEMU_PLUGIN_INCLUDE=/opt/qemu/include
+RUN meson setup /src/qemu-plugin/build /src/qemu-plugin -Dqemu_plugin_include=/opt/qemu/include \
+ && meson compile -C /src/qemu-plugin/build
 
 # ---- the qiradb wheel (Stage 1C) in /dist ----------------------------------------------
 FROM ${BASE} AS qiradb-build
@@ -83,7 +84,7 @@ RUN uv sync --frozen --no-dev --no-editable --no-install-package qiradb \
 # ---- test suite: docker build --target test ------------------------------------------
 FROM app-build AS test
 COPY --from=qemu-build /opt/qemu/bin/ /opt/qira/tracers/qemu/
-COPY --from=qemu-build /src/qemu-plugin/libqira.so /opt/qira/tracers/qemu-plugin/libqira.so
+COPY --from=qemu-build /src/qemu-plugin/build/libqira.so /opt/qira/tracers/qemu-plugin/libqira.so
 # the source-built qemu-<arch> and libqira.so link glib at runtime (same deps the runtime
 # stage installs); without them the tracer tests fail to launch qemu
 RUN apt-get update \
@@ -105,7 +106,7 @@ RUN apt-get update \
  && useradd --create-home --shell /bin/bash qira
 COPY --from=app-build /opt/qira/venv /opt/qira/venv
 COPY --from=qemu-build /opt/qemu/bin/ /opt/qira/tracers/qemu/
-COPY --from=qemu-build /src/qemu-plugin/libqira.so /opt/qira/tracers/qemu-plugin/libqira.so
+COPY --from=qemu-build /src/qemu-plugin/build/libqira.so /opt/qira/tracers/qemu-plugin/libqira.so
 COPY tests/fixtures/bin/ /opt/qira/examples/
 ENV PATH=/opt/qira/venv/bin:/opt/qira/tracers/qemu:$PATH \
     QIRA_TRACER_DIR=/opt/qira/tracers

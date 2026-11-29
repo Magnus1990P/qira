@@ -6,8 +6,11 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
 ## Current state
 - Code is upstream QIRA 1.4 ported to Python 3 (Task 1): a uv project (`pyproject.toml`, `uv.lock`),
   installed as package `qira`: `src/qira/` (new code) and `qira.legacy` (mapped from middleware/,
-  static2/, web/); the trace database is the workspace member `qiradb` (`qiradb/`, Task 13). Tracer: QEMU 11.1 TCG plugin (`tracers/qemu-plugin/`, x86_64, Task 5); other
-  arches still need the legacy geohot/qemu fork.
+  static2/, web/); the trace database is the workspace member `qiradb` (`qiradb/`, Task 13). Tracer:
+  QEMU 11.1 TCG plugin (`tracers/qemu-plugin/`, Task 5), built with Meson and data-driven across
+  i386/x86_64/arm/aarch64/mips/mipsel/ppc/riscv64 (Task 12; layout from `core/arch.py`, mips has no
+  readable registers so it records I/L/S + pc only). Build it with
+  `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
 - Don't run install.sh: it targets Ubuntu 16.04 and uses sudo.
 - Legacy reference: podman image qira-legacy. You can't run it; reference output is in samples/legacy/.
   Ask me to run anything else against it.

@@ -95,9 +95,10 @@ class Program:
 
     self.identify_program()
 
-    # prefer the QEMU plugin tracer when it and an upstream qemu-<arch> are available
-    # (x86_64 only for now); otherwise fall back to the legacy qira-<arch> binary.
-    if not qira_config.USE_PIN and self.qemu_arch == "x86_64" and os.path.exists(qira_config.QEMU_PLUGIN):
+    # prefer the QEMU plugin tracer when it and an upstream qemu-<arch> are available (Task 12
+    # made it multi-arch); otherwise fall back to the legacy qira-<arch> binary. This launcher is
+    # removed in Task 6 -- the core path (qira-core trace) is the supported one.
+    if not qira_config.USE_PIN and self.qemu_arch and os.path.exists(qira_config.QEMU_PLUGIN):
       self.qemu_bin = find_qemu(self.qemu_arch)
       if self.qemu_bin is not None:
         self.use_plugin = True
@@ -173,10 +174,12 @@ class Program:
           use_lib('armhf')
         self.tregs = arch.ARMREGS
         self.qirabinary = qemu_dir + "qira-arm"
+        self.qemu_arch = "arm"
       elif self.fb == 0xb7:
         use_lib('arm64')
         self.tregs = arch.AARCH64REGS
         self.qirabinary = qemu_dir + "qira-aarch64"
+        self.qemu_arch = "aarch64"
       elif self.fb == 0x3e:
         self.tregs = arch.X64REGS
         self.qirabinary = qemu_dir + "qira-x86_64"
@@ -187,20 +190,24 @@ class Program:
         self.tregs = arch.X86REGS
         self.qirabinary = qemu_dir + "qira-i386"
         self.pintool = pin_dir + "obj-ia32/qirapin.so"
+        self.qemu_arch = "i386"
       elif self.fb == 0x800:
         use_lib('mips')
         arch.MIPSREGS[2:-1] = (True, "mips")
         self.tregs = arch.MIPSREGS
         self.qirabinary = qemu_dir + 'qira-mips'
+        self.qemu_arch = "mips"
       elif self.fb == 0x08:
         use_lib('mipsel')
         arch.MIPSREGS[2:-1] = (False, "mipsel")
         self.tregs = arch.MIPSREGS
         self.qirabinary = qemu_dir + 'qira-mipsel'
+        self.qemu_arch = "mipsel"
       elif self.fb == 0x1400:   # big endian...
         use_lib('powerpc')
         self.tregs = arch.PPCREGS
         self.qirabinary = qemu_dir + "qira-ppc"
+        self.qemu_arch = "ppc"
       else:
         raise Exception("binary type "+hex(self.fb)+" not supported")
 

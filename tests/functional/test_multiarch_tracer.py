@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import struct
 
 import capstone
 import pytest
@@ -133,7 +132,10 @@ def test_write_syscall_recorded(arch_name, tmp_path):
     for address, data, _cl, flags in changes
     if address == buf and (flags & log.IS_MEM) and (flags & log.IS_WRITE)
   ]
-  assert 0x35 in stored_at_buf, "the written byte '5' (0x35) was not stored at the write buffer (%s): %r" % (
-    arch_name,
-    stored_at_buf,
+  assert 0x35 in stored_at_buf, (
+    "the written byte '5' (0x35) was not stored at the write buffer (%s): %r"
+    % (
+      arch_name,
+      stored_at_buf,
+    )
   )

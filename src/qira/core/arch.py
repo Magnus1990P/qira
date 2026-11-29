@@ -384,7 +384,8 @@ RISCV64 = Arch(
   big_endian=False,
   qemu_target="riscv64",
   capstone_arch=capstone.CS_ARCH_RISCV,
-  capstone_mode=capstone.CS_MODE_RISCV64,
+  # RISCVC: decode the compressed (2-byte) instructions rv64gc uses, as musl binaries do
+  capstone_mode=capstone.CS_MODE_RISCV64 | capstone.CS_MODE_RISCVC,
   e_machine=EM_RISCV,
   pc_index=32,
   sp_index=2,
