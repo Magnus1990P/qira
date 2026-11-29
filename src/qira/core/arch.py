@@ -28,6 +28,7 @@ EM_PPC = 0x14
 EM_ARM = 0x28
 EM_X86_64 = 0x3E
 EM_AARCH64 = 0xB7
+EM_RISCV = 0xF3
 
 
 @dataclass(frozen=True)
@@ -42,8 +43,32 @@ class Arch:
   capstone_arch: int
   capstone_mode: int
   e_machine: int
+  # index of the program counter slot. It is written from the executed instruction's address,
+  # not read through the plugin register API (so plugin_register_names is None there).
+  pc_index: int
+  # index of the stack pointer slot. The tracer reads it for the initial-stack (_env) dump when
+  # plugin_register_names[sp_index] is set (the mips plugin API exposes no registers, so it is
+  # None there and no _env is written); compare_traces samples stack memory at this slot.
+  sp_index: int | None = None
+  # gdb register name the QEMU plugin reads for each slot, aligned 1:1 with register_names.
+  # None means the slot is not read from the API (padding, or the pc, filled from the insn).
+  # Replaces the plugin's hardcoded X64_BY_INDEX; tools/gen_plugin_arch.py emits the C header.
+  plugin_register_names: tuple[str | None, ...] = ()
   call_mnemonics: tuple[str, ...] = ()
   aliases: tuple[str, ...] = ()
+  # capstone sub-/alias-register name (lower-case) -> the layout register it folds into, so a
+  # read of eax counts as a read of RAX, w0 as x0, sl as R10, etc. (core/regaccess.py).
+  capstone_aliases: tuple[tuple[str, str], ...] = ()
+  # capstone register names to ignore as reads: the pc (every instruction "reads" it), which the
+  # legacy tracer did not record. Per-arch so arm's "ip" (R12) is not dropped the way x86's was.
+  read_skip: tuple[str, ...] = ()
+
+  def __post_init__(self) -> None:
+    if self.plugin_register_names and len(self.plugin_register_names) != len(self.register_names):
+      raise ValueError(
+        "%s: plugin_register_names (%d) must align with register_names (%d)"
+        % (self.name, len(self.plugin_register_names), len(self.register_names))
+      )
 
   @property
   def register_count(self) -> int:
@@ -58,12 +83,71 @@ class Arch:
         return i
     return None
 
+  @property
+  def capstone_alias_map(self) -> dict[str, str]:
+    """``capstone_aliases`` as a dict (capstone name -> layout register name)."""
+    return dict(self.capstone_aliases)
+
+
+def _plugin_names(
+  register_names: tuple[str | None, ...],
+  gdb: dict[int, str],
+) -> tuple[str | None, ...]:
+  """Build a ``plugin_register_names`` tuple: the gdb name read for each slot, else None.
+
+  ``gdb`` maps slot index -> gdb register name as ``qemu_plugin_get_registers()`` reports it.
+  Every other slot (padding, and the pc, which comes from the instruction address) is None.
+  """
+  return tuple(gdb.get(i) for i in range(len(register_names)))
+
+
+def _x86_family_aliases(families: list[tuple[str, ...]], segs: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
+  """capstone sub-register name -> full register, for x86/x86_64 (eax->rax, r8d->r8, ...)."""
+  out: list[tuple[str, str]] = []
+  for full, *subs in families:
+    for s in subs:
+      out.append((s, full))
+  for s in segs:
+    out.append((s, s))
+  for fl in ("rflags", "eflags", "flags"):
+    out.append((fl, "eflags"))
+  return tuple(out)
+
+
+_X86_64_FAMILIES = [
+  ("rax", "eax", "ax", "al", "ah"),
+  ("rbx", "ebx", "bx", "bl", "bh"),
+  ("rcx", "ecx", "cx", "cl", "ch"),
+  ("rdx", "edx", "dx", "dl", "dh"),
+  ("rsi", "esi", "si", "sil"),
+  ("rdi", "edi", "di", "dil"),
+  ("rbp", "ebp", "bp", "bpl"),
+  ("rsp", "esp", "sp", "spl"),
+] + [("r%d" % n, "r%dd" % n, "r%dw" % n, "r%db" % n) for n in range(8, 16)]
+
+# i386: capstone reports 32-bit names; fold the 16-/8-bit sub-registers onto them.
+_I386_FAMILIES = [
+  ("eax", "ax", "al", "ah"),
+  ("ebx", "bx", "bl", "bh"),
+  ("ecx", "cx", "cl", "ch"),
+  ("edx", "dx", "dl", "dh"),
+  ("esi", "si", "sil"),
+  ("edi", "di", "dil"),
+  ("ebp", "bp", "bpl"),
+  ("esp", "sp", "spl"),
+]
+
+_SEGS = ("cs", "ss", "ds", "es", "fs", "gs")
+
 
 def _ppc_regs() -> tuple[str | None, ...]:
   regs: list[str | None] = [f"r{i}" for i in range(32)]
   regs += [None] * 32
   regs += ["lr", "ctr"]
   regs += [f"cr{i}" for i in range(8)]
+  # new (Task 12): slots the QEMU plugin can actually read beyond lr/ctr. The legacy ppc layout
+  # had no pc slot at all; append pc (from the insn) and the status registers.
+  regs += ["pc", "msr", "cr", "xer"]
   return tuple(regs)
 
 
@@ -72,6 +156,7 @@ def _aarch64_regs() -> tuple[str | None, ...]:
   regs += [f"x{i}" for i in range(32)]
   regs[8 + 31] = "sp"
   regs.append("pc")
+  regs.append("cpsr")  # new (Task 12): the flags register the plugin exposes
   return tuple(regs)
 
 
@@ -81,6 +166,16 @@ def _mips_regs() -> tuple[str | None, ...]:
   regs += [f"$s{i}" for i in range(8)]
   regs += ["$t8", "$t9", "$k0", "$k1", "$gp", "$sp", "$fp", "$ra", "$pc"]
   return tuple(regs)
+
+
+# RISC-V x0..x31 in gdb/ABI order (x8 is fp/s0), then the pc.
+_RISCV64_REGS: tuple[str | None, ...] = (
+  "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2",
+  "fp", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
+  "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7",
+  "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6",
+  "pc",
+)
 
 
 X86_64 = Arch(
@@ -129,8 +224,19 @@ X86_64 = Arch(
   capstone_arch=capstone.CS_ARCH_X86,
   capstone_mode=capstone.CS_MODE_64,
   e_machine=EM_X86_64,
+  pc_index=16,
+  sp_index=4,
+  plugin_register_names=(
+    "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+    "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
+    None,  # rip: from the instruction address
+    "eflags", None, None, None, None,
+    "cs", "ss", "ds", "es", "fs", "gs", "fs_base", "gs_base",
+  ),
   call_mnemonics=("call",),
   aliases=("x86-64", "amd64"),
+  capstone_aliases=_x86_family_aliases(_X86_64_FAMILIES, _SEGS),
+  read_skip=("rip",),
 )
 
 I386 = Arch(
@@ -142,8 +248,15 @@ I386 = Arch(
   capstone_arch=capstone.CS_ARCH_X86,
   capstone_mode=capstone.CS_MODE_32,
   e_machine=EM_386,
+  pc_index=8,
+  sp_index=4,
+  # legacy 9-slot view (keeps the committed i386 golden byte-identical); the eflags/segment
+  # slots x86_64 gained in Task 11b are intentionally not added here.
+  plugin_register_names=("eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", None),
   call_mnemonics=("call",),
   aliases=("x86",),
+  capstone_aliases=_x86_family_aliases(_I386_FAMILIES, _SEGS),
+  read_skip=("eip",),
 )
 
 ARM = Arch(
@@ -165,6 +278,7 @@ ARM = Arch(
     "SP",
     "LR",
     "PC",
+    "CPSR",  # new (Task 12): the flags register
   ),
   register_size=4,
   big_endian=False,
@@ -172,7 +286,17 @@ ARM = Arch(
   capstone_arch=capstone.CS_ARCH_ARM,
   capstone_mode=capstone.CS_MODE_ARM,
   e_machine=EM_ARM,
+  pc_index=15,
+  sp_index=13,
+  # gdb names the R12/SP/LR slots r12/sp/lr; the pc (slot 15) comes from the insn.
+  plugin_register_names=(
+    "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11",
+    "r12", "sp", "lr", None, "cpsr",
+  ),
   call_mnemonics=("bl", "blx"),
+  # capstone names R9/R10/R11 sb/sl/fp; "ip" (R12) must NOT be skipped the way x86's was.
+  capstone_aliases=(("sb", "R9"), ("sl", "R10"), ("fp", "R11")),
+  read_skip=("pc",),
 )
 
 AARCH64 = Arch(
@@ -184,9 +308,23 @@ AARCH64 = Arch(
   capstone_arch=capstone.CS_ARCH_ARM64,
   capstone_mode=capstone.CS_MODE_ARM,
   e_machine=EM_AARCH64,
+  pc_index=40,
+  sp_index=39,
+  # slots 8..38 are x0..x30, 39 is sp, 40 pc (from the insn), 41 cpsr.
+  plugin_register_names=_plugin_names(
+    _aarch64_regs(),
+    {**{8 + i: "x%d" % i for i in range(31)}, 39: "sp", 41: "cpsr"},
+  ),
   call_mnemonics=("bl", "blx"),
+  # capstone reports 32-bit views w0..w30; fold them onto x0..x30.
+  capstone_aliases=tuple(("w%d" % i, "x%d" % i) for i in range(31)),
+  read_skip=("pc",),
 )
 
+# mips/mipsel: QEMU's mips targets expose no registers through the plugin register API
+# (qemu_plugin_get_registers() returns an empty list), so plugin_register_names is all None and
+# only I/L/S records and the pc (from the insn) are captured. capstone has no regs_access for
+# mips either, so no R records. See docs/tasks/12-tracer-multiarch.md.
 MIPS = Arch(
   name="mips",
   register_names=_mips_regs(),
@@ -196,6 +334,9 @@ MIPS = Arch(
   capstone_arch=capstone.CS_ARCH_MIPS,
   capstone_mode=capstone.CS_MODE_32 | capstone.CS_MODE_BIG_ENDIAN,
   e_machine=EM_MIPS,
+  pc_index=32,
+  sp_index=29,
+  plugin_register_names=(None,) * len(_mips_regs()),
   call_mnemonics=("jal",),
 )
 
@@ -208,6 +349,9 @@ MIPSEL = Arch(
   capstone_arch=capstone.CS_ARCH_MIPS,
   capstone_mode=capstone.CS_MODE_32 | capstone.CS_MODE_LITTLE_ENDIAN,
   e_machine=EM_MIPS,
+  pc_index=32,
+  sp_index=29,
+  plugin_register_names=(None,) * len(_mips_regs()),
   call_mnemonics=("jal",),
 )
 
@@ -220,10 +364,38 @@ PPC = Arch(
   capstone_arch=capstone.CS_ARCH_PPC,
   capstone_mode=capstone.CS_MODE_32 | capstone.CS_MODE_BIG_ENDIAN,
   e_machine=EM_PPC,
+  pc_index=74,
+  sp_index=1,
+  # r0..r31 (0-31), FP pads (32-63), lr/ctr (64-65), the cr0..cr7 legacy pads (66-73, the plugin
+  # exposes only a single "cr"), then pc (74, from the insn)/msr/cr/xer.
+  plugin_register_names=_plugin_names(
+    _ppc_regs(),
+    {**{i: "r%d" % i for i in range(32)}, 64: "lr", 65: "ctr", 75: "msr", 76: "cr", 77: "xer"},
+  ),
   call_mnemonics=("bl",),
 )
 
-ALL_ARCHES: tuple[Arch, ...] = (X86_64, I386, ARM, AARCH64, MIPS, MIPSEL, PPC)
+# riscv64 is a cheap extra (data-driven descriptors). capstone has no regs_access for riscv, so
+# no R records; the plugin captures I/L/S, the full W set and the pc.
+RISCV64 = Arch(
+  name="riscv64",
+  register_names=_RISCV64_REGS,
+  register_size=8,
+  big_endian=False,
+  qemu_target="riscv64",
+  capstone_arch=capstone.CS_ARCH_RISCV,
+  capstone_mode=capstone.CS_MODE_RISCV64,
+  e_machine=EM_RISCV,
+  pc_index=32,
+  sp_index=2,
+  plugin_register_names=_plugin_names(
+    _RISCV64_REGS, {i: n for i, n in enumerate(_RISCV64_REGS[:32]) if n is not None}
+  ),
+  call_mnemonics=("jal",),
+  aliases=("riscv", "rv64"),
+)
+
+ALL_ARCHES: tuple[Arch, ...] = (X86_64, I386, ARM, AARCH64, MIPS, MIPSEL, PPC, RISCV64)
 
 # name (and aliases) -> Arch
 ARCHES: dict[str, Arch] = {}

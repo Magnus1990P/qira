@@ -39,6 +39,14 @@ dev = [
   "pre-commit>=4",                    # local hooks; wired through devenv git-hooks
   "hypothesis>=6.100",                # property tests (qiradb conformance, log format)
   "pytest-benchmark>=5.1",            # qiradb benchmarks (qiradb/tests/test_benchmarks.py)
+  "meson>=1.4",                       # build the QEMU plugin (tracers/qemu-plugin, Task 12)
+  "ninja>=1.11",                      # meson's backend
+]
+# Cross-compiling the per-arch test binaries (tests/fixtures/src/build.sh, Task 12). Opt-in:
+# a plain `uv sync` stays small. zig cc is a self-contained cross toolchain for every arch.
+#   uv run --group cross tests/fixtures/src/build.sh
+cross = [
+  "ziglang>=0.13",
 ]
 # Documentation autogeneration (docs-author agent). Opt-in: not installed by a plain `uv sync`.
 #   uv sync --group docs && uv run --group docs mkdocs build
