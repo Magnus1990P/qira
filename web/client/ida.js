@@ -2,7 +2,10 @@ var ws = undefined;
 
 function do_ida_socket(callme) {
   if (ws == undefined || ws.readyState == WebSocket.CLOSED) {
-    ws = new WebSocket('ws://localhost:3003', 'qira');
+    // Derive the IDA-bridge host from the page origin so the socket works
+    // whether the UI is reached over localhost, an IP, or a remote hostname
+    // (issue I11). The bridge listens on port 3003 on the same host.
+    ws = new WebSocket('ws://' + window.location.hostname + ':3003', 'qira');
     ws.onerror = function(e) {
       // TODO: why doesn't this catch the "net::ERR_CONNECTION_REFUSED"?
       // hmm, it looks like it does, but error is still printed to console
