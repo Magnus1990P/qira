@@ -142,10 +142,21 @@ def test_does_not_clobber_populated_asm(trace):
 
 
 def test_subreg_mapping_folds_to_full_register():
-  # eax/ax/al all read RAX; rflags reads EFLAGS; unknown names map to nothing
-  assert regaccess._SUBREG_TO_FULL["eax"] == "rax"
-  assert regaccess._SUBREG_TO_FULL["al"] == "rax"
-  assert regaccess._SUBREG_TO_FULL["r9d"] == "r9"
-  assert regaccess._SUBREG_TO_FULL["rflags"] == "eflags"
-  assert "rip" not in regaccess._SUBREG_TO_FULL  # rip reads are intentionally dropped
-  assert "xmm0" not in regaccess._SUBREG_TO_FULL
+  # the alias map is arch-driven now (core/arch.py). eax/ax/al all read RAX; rflags -> EFLAGS.
+  m = arch.X86_64.capstone_alias_map
+  assert m["eax"] == "rax"
+  assert m["al"] == "rax"
+  assert m["r9d"] == "r9"
+  assert m["rflags"] == "eflags"
+  # the pc is skipped, not aliased; a wide vector reg maps to nothing
+  assert "rip" in arch.X86_64.read_skip
+  assert "xmm0" not in m
+
+
+def test_alias_map_is_arch_specific():
+  # aarch64 folds the 32-bit w-views onto x-registers; arm folds sb/sl/fp but not "ip" (R12)
+  assert arch.AARCH64.capstone_alias_map["w0"] == "x0"
+  assert arch.ARM.capstone_alias_map["sl"] == "R10"
+  assert "ip" not in arch.ARM.capstone_alias_map  # ip is R12, not skipped
+  # arches without capstone regs_access have no aliases (no R records anyway)
+  assert arch.MIPS.capstone_alias_map == {}

@@ -38,8 +38,14 @@ LIBS_DIR = _dir_from_env("QIRA_LIBS_DIR", default_dir("libs"))
 
 # QIRA QEMU TCG plugin (tracers/qemu-plugin/libqira.so). Loaded into an upstream
 # qemu-<arch> found in TRACER_DIR/qemu/ or on PATH (the devenv shell provides it).
-# Used for x86_64; other arches fall back to the legacy qira-<arch> for now.
-QEMU_PLUGIN = os.environ.get("QIRA_QEMU_PLUGIN") or os.path.join(TRACER_DIR, "qemu-plugin", "libqira.so")
+# Multi-arch since Task 12; the meson build/ output is preferred in a checkout.
+def _default_qemu_plugin():
+  pdir = os.path.join(TRACER_DIR, "qemu-plugin")
+  built = os.path.join(pdir, "build", "libqira.so")
+  return built if os.path.exists(built) else os.path.join(pdir, "libqira.so")
+
+
+QEMU_PLUGIN = os.environ.get("QIRA_QEMU_PLUGIN") or _default_qemu_plugin()
 
 # NOTE: the QEMU and PIN tracers write to /tmp/qira_logs/ and /tmp/qira_asm themselves,
 # these settings only change where the middleware reads from

@@ -17,6 +17,11 @@ the legacy tracer.
 Instruction bytes come from the files mapped in ``<id>_base`` (the plugin's module map), the
 same source ``static2`` disassembles from, so no separate disassembly file is needed (the
 nixpkgs ``qemu-user`` is built without a disassembler, so ``<id>_asm`` is often empty).
+
+The sub-register folding and the pc skip are arch-driven (:attr:`Arch.capstone_aliases`,
+:attr:`Arch.read_skip`); see ``core/arch.py``. capstone only implements ``regs_access`` for
+x86/arm/aarch64, so mips/ppc/riscv traces get no ``R`` records (``_disasm_pc`` catches the
+``CsError`` and returns none), which is the documented Task 12 limit.
 """
 
 from __future__ import annotations
@@ -29,37 +34,6 @@ import capstone
 
 from qira.core import log
 from qira.core.arch import Arch
-
-# capstone sub-register name (lower-case) -> the 64-bit register it belongs to. Built so a read
-# of eax/ax/al/ah all count as a read of RAX, etc. rflags/eflags map to the EFLAGS slot.
-_SUBREG_TO_FULL: dict[str, str] = {}
-
-
-def _add_family(full: str, *subs: str) -> None:
-  _SUBREG_TO_FULL[full] = full
-  for s in subs:
-    _SUBREG_TO_FULL[s] = full
-
-
-_add_family("rax", "eax", "ax", "al", "ah")
-_add_family("rbx", "ebx", "bx", "bl", "bh")
-_add_family("rcx", "ecx", "cx", "cl", "ch")
-_add_family("rdx", "edx", "dx", "dl", "dh")
-_add_family("rsi", "esi", "si", "sil")
-_add_family("rdi", "edi", "di", "dil")
-_add_family("rbp", "ebp", "bp", "bpl")
-_add_family("rsp", "esp", "sp", "spl")
-for _n in range(8, 16):
-  _add_family("r%d" % _n, "r%dd" % _n, "r%dw" % _n, "r%db" % _n)
-for _seg in ("cs", "ss", "ds", "es", "fs", "gs"):
-  _SUBREG_TO_FULL[_seg] = _seg
-# capstone names the flags register differently across its disassemblers / versions
-for _fl in ("rflags", "eflags", "flags"):
-  _SUBREG_TO_FULL[_fl] = "eflags"
-
-# every instruction reads rip (next-pc / rip-relative addressing); the legacy tracer did not
-# record that as an R, so neither do we -- it would be noise on every clnum.
-_SKIP = {"rip", "eip", "ip"}
 
 
 @dataclass(frozen=True)
@@ -125,17 +99,20 @@ def _disasm_pc(md: capstone.Cs, arch: Arch, code: bytes, pc: int) -> tuple[tuple
   try:
     read_regs, _written = insn.regs_access()
   except capstone.CsError:
+    # capstone implements regs_access only for x86/arm/aarch64; other arches get no R records.
     return (), text
+  aliases = arch.capstone_alias_map
+  skip = arch.read_skip
   out: list[int] = []
   seen: set[int] = set()
   for r in read_regs:
     name = insn.reg_name(r)
-    if name is None or name in _SKIP:
+    if name is None or name in skip:
       continue
-    full = _SUBREG_TO_FULL.get(name)
-    if full is None:
-      continue
-    idx = arch.register_index(full)
+    # fold sub-/alias-registers (eax->rax, w0->x0, sl->R10); names that already match a slot
+    # map to themselves. A read of an untracked register (xmm0, a flag on i386) is dropped.
+    folded = aliases.get(name, name)
+    idx = arch.register_index(folded)
     if idx is not None and idx not in seen:
       seen.add(idx)
       out.append(idx)
@@ -173,8 +150,9 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   """Insert ``R`` records into trace ``run_id`` in place; return how many were added.
 
   Idempotent-ish: re-running appends no duplicates because existing ``R`` records are dropped
-  and recomputed. Only x86-style register reads from capstone are supported; other arches get
-  their reads once their descriptors are data-driven (Task 12).
+  and recomputed. Register reads come from capstone's ``regs_access``, folded to QIRA slots via
+  the arch's alias map; capstone supports that only for x86/arm/aarch64, so mips/ppc/riscv traces
+  get no ``R`` records.
   """
   log_path = os.path.join(trace_dir, str(run_id))
   base_path = os.path.join(trace_dir, "%d_base" % run_id)
