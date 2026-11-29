@@ -20,6 +20,7 @@ dependencies = [
   "click>=8.1",              # qira.cli (Stage 1D)
   "pydantic>=2",             # qira.core.models (Stage 1D)
   "qiradb",                  # the trace database (workspace member qiradb/, Stage 1C)
+  "lief>=1.0.0",
 ]
 
 [project.scripts]
@@ -52,7 +53,7 @@ docs = [
 # src/qira is the top-level package. The legacy code stays where it is and is installed as
 # qira.legacy (middleware/), qira.legacy.static2 (static2/) and qira.legacy.web (web/).
 package-dir = { "qira" = "src/qira", "qira.legacy" = "middleware", "qira.legacy.static2" = "static2", "qira.legacy.web" = "web" }
-packages = ["qira", "qira.core", "qira.core.tracers", "qira.legacy", "qira.legacy.static2", "qira.legacy.web"]
+packages = ["qira", "qira.core", "qira.core.static", "qira.core.tracers", "qira.legacy", "qira.legacy.static2", "qira.legacy.web"]
 
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }
