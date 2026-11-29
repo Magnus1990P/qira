@@ -30,7 +30,7 @@ pytestmark = [
   pytest.mark.skipif(qemu is None, reason="no qemu-x86_64 (enter the devenv shell)"),
   pytest.mark.skipif(
     not os.path.exists(qira_config.QEMU_PLUGIN),
-    reason="libqira.so not built (run: make -C tracers/qemu-plugin)",
+    reason="libqira.so not built (run: meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build)",
   ),
   pytest.mark.skipif(
     not os.path.exists(os.path.join(LEGACY, "0")),
