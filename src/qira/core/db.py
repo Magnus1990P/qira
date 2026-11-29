@@ -127,6 +127,14 @@ class TraceDB:
     names = self.arch.register_names
     return {name: values[i] for i, name in enumerate(names) if name is not None}
 
+  def raw_registers(self, clnum: int = _LATEST) -> list[int]:
+    """The full register vector at ``clnum`` by slot index (padding slots included).
+
+    Analyses that map a register *change* back to its slot (``address // register_size``)
+    need the index-aligned list, not the name-keyed dict :meth:`registers` returns.
+    """
+    return list(self._db.fetch_registers(clnum))
+
   def memory(self, clnum: int, address: int, length: int) -> list[int | None]:
     """``length`` bytes at ``address`` (``None`` where never written in the trace)."""
     raw = self._db.fetch_memory(clnum, address, length)
