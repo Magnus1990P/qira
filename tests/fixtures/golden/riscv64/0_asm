@@ -1,0 +1,414 @@
+1001520:  auipc                   gp,-1                   # 0x1000520
+1001524:  addi                    gp,gp,736
+1001528:  mv                      s0,zero
+100152a:  mv                      ra,zero
+100152c:  mv                      a0,sp
+100152e:  auipc                   a1,-4097                # 0x52e
+1001532:  addi                    a1,a1,-1326
+1001536:  andi                    sp,sp,-16
+100153a:  auipc                   t1,0                    # 0x100153a
+100153e:  jalr                    zero,t1,8
+1001542:  lw                      a1,0(a0)
+1001544:  addi                    a2,a0,8
+1001548:  lui                     a0,4097
+100154c:  addi                    a0,a0,1386
+1001550:  lui                     a3,4097
+1001554:  addi                    a3,a3,1472
+1001558:  lui                     a4,4098
+100155c:  addi                    a4,a4,-1548
+1001560:  mv                      a5,zero
+1001562:  auipc                   t1,0                    # 0x1001562
+1001566:  jalr                    zero,t1,490
+100174c:  addi                    sp,sp,-32
+100174e:  sd                      ra,24(sp)
+1001750:  sd                      s0,16(sp)
+1001752:  sd                      s1,8(sp)
+1001754:  sd                      s2,0(sp)
+1001756:  mv                      s0,a2
+1001758:  mv                      s1,a1
+100175a:  mv                      s2,a0
+100175c:  ld                      a1,0(a2)
+100175e:  slli                    a0,s1,3
+1001762:  add                     a0,a0,a2
+1001764:  addi                    a0,a0,8
+1001766:  auipc                   ra,0                    # 0x1001766
+100176a:  jalr                    ra,ra,-418
+10015c4:  addi                    sp,sp,-368
+10015c6:  sd                      ra,360(sp)
+10015c8:  sd                      s0,352(sp)
+10015ca:  sd                      s1,344(sp)
+10015cc:  mv                      s0,a1
+10015ce:  mv                      s1,a0
+10015d0:  addi                    a0,sp,40
+10015d2:  addi                    a2,zero,304
+10015d6:  mv                      a1,zero
+10015d8:  auipc                   ra,0                    # 0x10015d8
+10015dc:  jalr                    ra,ra,1298
+1001aea:  beqz                    a2,16                   # 0x1001afa
+1001aec:  add                     a2,a2,a0
+1001aee:  mv                      a3,a0
+1001af0:  sb                      a1,0(a3)
+1001af4:  addi                    a3,a3,1
+1001af6:  bne                     a3,a2,-6                # 0x1001af0
+1001afa:  ret                     
+10015e0:  lui                     a0,4099
+10015e4:  sd                      s1,-1256(a0)
+10015e8:  ld                      a0,0(s1)
+10015ea:  addi                    s1,s1,8
+10015ec:  bnez                    a0,-4                   # 0x10015e8
+10015ee:  lui                     a0,4099
+10015f2:  addi                    a0,a0,-832
+10015f6:  sd                      s1,8(a0)
+10015f8:  ld                      a2,0(s1)
+10015fa:  beqz                    a2,54                   # 0x1001630
+10015fc:  addi                    s1,s1,16
+10015fe:  addi                    a1,zero,37
+1001602:  addi                    a3,sp,40
+1001604:  bgtu                    a2,a1,14                # 0x1001612
+1001608:  ld                      a4,-8(s1)
+100160c:  slli                    a2,a2,3
+100160e:  add                     a2,a2,a3
+1001610:  sd                      a4,0(a2)
+1001612:  ld                      a2,0(s1)
+1001614:  addi                    s1,s1,16
+1001616:  bnez                    a2,-18                  # 0x1001604
+1001618:  ld                      a2,168(sp)
+100161a:  ld                      a1,296(sp)
+100161c:  lui                     a3,4099
+1001620:  sd                      a2,-728(a3)
+1001624:  beqz                    a1,20                   # 0x1001638
+1001638:  ld                      a1,88(sp)
+100163a:  sd                      a1,48(a0)
+100163c:  bnez                    s0,4                    # 0x1001640
+1001640:  bnez                    s0,10                   # 0x100164a
+100164a:  lui                     a1,4099
+100164e:  lui                     a0,4099
+1001652:  sd                      s0,-840(a1)
+1001656:  addi                    a1,s0,1
+100165a:  sd                      s0,-848(a0)
+100165e:  addi                    a2,zero,47
+1001662:  lbu                     a3,-1(a1)
+1001666:  beq                     a3,a2,8                 # 0x100166e
+100166e:  sd                      a1,-848(a0)
+1001672:  addi                    a1,a1,1
+1001674:  j                       -18                     # 0x1001662
+100166a:  beqz                    a3,12                   # 0x1001676
+100166c:  j                       6                       # 0x1001672
+1001676:  addi                    a0,sp,40
+1001678:  auipc                   ra,0                    # 0x1001678
+100167c:  jalr                    ra,ra,578
+10018ba:  addi                    sp,sp,-32
+10018bc:  sd                      ra,24(sp)
+10018be:  sd                      s0,16(sp)
+10018c0:  sd                      s1,8(sp)
+10018c2:  ld                      a4,40(a0)
+10018c4:  lui                     t0,4099
+10018c8:  addi                    t0,t0,-1240
+10018cc:  lui                     a6,4099
+10018d0:  addi                    a6,a6,-832
+10018d4:  beqz                    a4,152                  # 0x100196c
+10018d6:  mv                      a1,zero
+10018d8:  mv                      a2,zero
+10018da:  lui                     a7,4099
+10018de:  ld                      a5,24(a0)
+10018e0:  ld                      a0,32(a0)
+10018e2:  addi                    t5,zero,6
+10018e4:  lui                     t1,0
+10018e8:  mv                      t1,t1
+10018ec:  lwu                     t6,-1260(a7)
+10018f0:  addi                    t2,zero,2
+10018f2:  addi                    t3,zero,7
+10018f4:  lui                     t4,411470
+10018f8:  addi                    t4,t4,1361
+10018fc:  mv                      a3,a5
+10018fe:  lw                      s1,0(a3)
+1001900:  bne                     s1,t5,12                # 0x100190c
+1001904:  ld                      a1,16(a3)
+1001906:  sub                     a1,a5,a1
+100190a:  j                       56                      # 0x1001942
+1001942:  addi                    a4,a4,-1
+1001944:  add                     a3,a3,a0
+1001946:  bnez                    a4,-72                  # 0x10018fe
+100190c:  beqz                    t1,16                   # 0x100191c
+100191c:  mv                      s0,a3
+100191e:  beq                     s1,t3,6                 # 0x1001924
+1001922:  mv                      s0,a2
+1001924:  bne                     s1,t4,28                # 0x1001940
+1001940:  mv                      a2,s0
+1001928:  ld                      a2,40(a3)
+100192a:  bleu                    a2,t6,22                # 0x1001940
+100192e:  lui                     s1,2048
+1001932:  bgtu                    s1,a2,8                 # 0x100193a
+1001936:  lui                     a2,2048
+100193a:  sw                      a2,-1260(a7)
+100193e:  mv                      t6,a2
+1001948:  beqz                    a2,36                   # 0x100196c
+100196c:  ld                      a1,8(t0)
+1001970:  ld                      a3,24(t0)
+1001974:  ld                      a0,32(t0)
+1001978:  add                     a2,a3,a1
+100197c:  addi                    a4,a0,-1
+1001980:  neg                     a2,a2
+1001984:  and                     a1,a1,a4
+1001986:  and                     a2,a2,a4
+1001988:  addi                    a4,zero,7
+100198a:  add                     a3,a3,a2
+100198c:  sd                      a3,24(t0)
+1001990:  sd                      a1,40(t0)
+1001994:  bgtu                    a0,a4,10                # 0x100199e
+1001998:  addi                    a0,zero,8
+100199a:  sd                      a0,32(t0)
+100199e:  add                     a1,a1,a3
+10019a0:  addi                    a2,zero,337
+10019a4:  add                     a1,a1,a0
+10019a6:  addi                    a1,a1,223
+10019aa:  andi                    a1,a1,-8
+10019ac:  sd                      a1,24(a6)
+10019b0:  sd                      a0,32(a6)
+10019b4:  bgtu                    a2,a1,26                # 0x10019ce
+10019ce:  addi                    a0,t0,48
+10019d2:  auipc                   ra,0                    # 0x10019d2
+10019d6:  jalr                    ra,ra,-428
+1001826:  addi                    sp,sp,-64
+1001828:  sd                      ra,56(sp)
+100182a:  sd                      s0,48(sp)
+100182c:  sd                      s1,40(sp)
+100182e:  sd                      s2,32(sp)
+1001830:  sd                      s3,24(sp)
+1001832:  sd                      s4,16(sp)
+1001834:  sd                      s5,8(sp)
+1001836:  lui                     s2,4099
+100183a:  addi                    s2,s2,-832
+100183e:  addi                    a2,zero,-200
+1001842:  ld                      s1,16(s2)
+1001846:  ld                      a3,24(s2)
+100184a:  ld                      a4,32(s2)
+100184e:  ld                      a1,40(s2)
+1001852:  sub                     a5,a2,a0
+1001856:  add                     a2,a0,a3
+100185a:  addi                    a4,a4,-1
+100185c:  and                     a4,a4,a5
+100185e:  not                     a3,a1
+1001862:  slli                    a3,a3,3
+1001864:  add                     s3,a2,a3
+1001868:  add                     s4,a0,a4
+100186c:  beqz                    s1,50                   # 0x100189e
+100189e:  sd                      a1,0(s3)
+10018a2:  sd                      s3,192(s4)
+10018a6:  mv                      a0,s4
+10018a8:  ld                      ra,56(sp)
+10018aa:  ld                      s0,48(sp)
+10018ac:  ld                      s1,40(sp)
+10018ae:  ld                      s2,32(sp)
+10018b0:  ld                      s3,24(sp)
+10018b2:  ld                      s4,16(sp)
+10018b4:  ld                      s5,8(sp)
+10018b6:  addi                    sp,sp,64
+10018b8:  ret                     
+10019da:  auipc                   ra,0                    # 0x10019da
+10019de:  jalr                    ra,ra,-542
+10017bc:  addi                    sp,sp,-16
+10017be:  sd                      ra,8(sp)
+10017c0:  sd                      s0,0(sp)
+10017c2:  mv                      s0,a0
+10017c4:  sd                      a0,0(a0)
+10017c6:  addi                    a0,a0,200
+10017ca:  auipc                   ra,0                    # 0x10017ca
+10017ce:  jalr                    ra,ra,680
+1001a72:  mv                      tp,a0
+1001a74:  mv                      a0,zero
+1001a76:  ret                     
+10017d2:  bltz                    a0,72                   # 0x100181a
+10017d6:  bnez                    a0,12                   # 0x10017e2
+10017d8:  lui                     a0,4099
+10017dc:  addi                    a1,zero,1
+10017de:  sb                      a1,-832(a0)
+10017e2:  mv                      a1,zero
+10017e4:  addi                    a2,zero,2
+10017e6:  lui                     a0,4099
+10017ea:  addi                    a0,a0,-1248
+10017ee:  sw                      a2,40(s0)
+10017f0:  addi                    a7,zero,96
+10017f4:  ecall                   
+10017f8:  sw                      a0,32(s0)
+10017fa:  lui                     a0,4099
+10017fe:  addi                    a0,a0,-776
+1001802:  sd                      a0,152(s0)
+1001804:  addi                    a0,s0,120
+1001808:  sd                      a0,120(s0)
+100180a:  lui                     a0,4099
+100180e:  ld                      a0,-856(a0)
+1001812:  sd                      s0,8(s0)
+1001814:  sd                      s0,16(s0)
+1001816:  sd                      a0,24(s0)
+1001818:  j                       4                       # 0x100181c
+100181c:  mv                      a0,a1
+100181e:  ld                      ra,8(sp)
+1001820:  ld                      s0,0(sp)
+1001822:  addi                    sp,sp,16
+1001824:  ret                     
+10019e2:  bgez                    a0,8                    # 0x10019ea
+10019ea:  ld                      ra,24(sp)
+10019ec:  ld                      s0,16(sp)
+10019ee:  ld                      s1,8(sp)
+10019f0:  addi                    sp,sp,32
+10019f2:  ret                     
+1001680:  ld                      a0,240(sp)
+1001682:  auipc                   ra,0                    # 0x1001682
+1001686:  jalr                    ra,ra,-192
+10015c2:  ret                     
+100168a:  ld                      a0,128(sp)
+100168c:  ld                      a1,136(sp)
+100168e:  bne                     a0,a1,16                # 0x100169e
+1001692:  ld                      a0,144(sp)
+1001694:  ld                      a1,152(sp)
+1001696:  bne                     a0,a1,8                 # 0x100169e
+100169a:  ld                      a0,224(sp)
+100169c:  beqz                    a0,110                  # 0x100170a
+100170a:  ld                      ra,360(sp)
+100170c:  ld                      s0,352(sp)
+100170e:  ld                      s1,344(sp)
+1001710:  addi                    sp,sp,368
+1001712:  ret                     
+100176e:  lui                     a5,4097
+1001772:  addi                    a5,a5,1928
+1001776:  mv                      a0,s2
+1001778:  mv                      a1,s1
+100177a:  mv                      a2,s0
+100177c:  ld                      ra,24(sp)
+100177e:  ld                      s0,16(sp)
+1001780:  ld                      s1,8(sp)
+1001782:  ld                      s2,0(sp)
+1001784:  addi                    sp,sp,32
+1001786:  jr                      a5
+1001788:  addi                    sp,sp,-48
+100178a:  sd                      ra,40(sp)
+100178c:  sd                      s0,32(sp)
+100178e:  sd                      s1,24(sp)
+1001790:  sd                      s2,16(sp)
+1001792:  sd                      s3,8(sp)
+1001794:  mv                      s0,a2
+1001796:  mv                      s1,a1
+1001798:  mv                      s2,a0
+100179a:  slli                    a0,a1,3
+100179e:  add                     a0,a0,a2
+10017a0:  addi                    s3,a0,8
+10017a4:  auipc                   ra,0                    # 0x10017a4
+10017a8:  jalr                    ra,ra,-144
+1001714:  addi                    sp,sp,-32
+1001716:  sd                      ra,24(sp)
+1001718:  sd                      s0,16(sp)
+100171a:  sd                      s1,8(sp)
+100171c:  auipc                   ra,0                    # 0x100171c
+1001720:  jalr                    ra,ra,-348
+10015c0:  ret                     
+1001724:  lui                     s0,4096
+1001728:  mv                      s0,s0
+100172c:  lui                     s1,4096
+1001730:  mv                      s1,s1
+1001734:  bleu                    s0,s1,14                # 0x1001742
+1001742:  ld                      ra,24(sp)
+1001744:  ld                      s0,16(sp)
+1001746:  ld                      s1,8(sp)
+1001748:  addi                    sp,sp,32
+100174a:  ret                     
+10017ac:  mv                      a0,s1
+10017ae:  mv                      a1,s0
+10017b0:  mv                      a2,s3
+10017b2:  jalr                    ra,s2,0
+100156a:  addi                    sp,sp,-16
+100156c:  sd                      ra,8(sp)
+100156e:  mv                      a0,zero
+1001570:  sw                      zero,4(sp)
+1001572:  addi                    a1,zero,10
+1001574:  lw                      a2,4(sp)
+1001576:  add                     a2,a2,a0
+1001578:  addiw                   a0,a0,1
+100157a:  sw                      a2,4(sp)
+100157c:  bne                     a0,a1,-8                # 0x1001574
+1001580:  lw                      a0,4(sp)
+1001582:  lui                     a1,419430
+1001586:  addi                    a1,a1,1639
+100158a:  mul                     a1,a0,a1
+100158e:  srli                    a2,a1,63
+1001592:  srli                    a1,a1,34
+1001594:  add                     a1,a1,a2
+1001596:  slli                    a2,a1,1
+100159a:  slli                    a1,a1,3
+100159c:  add                     a1,a1,a2
+100159e:  sub                     a0,a0,a1
+10015a0:  addi                    a0,a0,48
+10015a4:  sb                      a0,3(sp)
+10015a8:  addi                    a0,zero,1
+10015aa:  addi                    a1,sp,3
+10015ae:  addi                    a2,zero,1
+10015b0:  auipc                   ra,0                    # 0x10015b0
+10015b4:  jalr                    ra,ra,1224
+1001a78:  addi                    sp,sp,-16
+1001a7a:  sd                      ra,8(sp)
+1001a7c:  mv                      a3,a2
+1001a7e:  mv                      a2,a1
+1001a80:  mv                      a1,a0
+1001a82:  addi                    a0,zero,64
+1001a86:  mv                      a4,zero
+1001a88:  mv                      a5,zero
+1001a8a:  mv                      a6,zero
+1001a8c:  auipc                   ra,0                    # 0x1001a8c
+1001a90:  jalr                    ra,ra,40
+1001ab4:  auipc                   t1,0                    # 0x1001ab4
+1001ab8:  jalr                    zero,t1,-20
+1001aa0:  mv                      a7,a0
+1001aa2:  mv                      a0,a1
+1001aa4:  mv                      a1,a2
+1001aa6:  mv                      a2,a3
+1001aa8:  mv                      a3,a4
+1001aaa:  mv                      a4,a5
+1001aac:  mv                      a5,a6
+1001aae:  ecall                   
+1001ab2:  ret                     
+1001a94:  ld                      ra,8(sp)
+1001a96:  addi                    sp,sp,16
+1001a98:  auipc                   t1,0                    # 0x1001a98
+1001a9c:  jalr                    zero,t1,36
+1001abc:  lui                     a1,-1
+1001abe:  addi                    a1,a1,1
+1001ac0:  bgtu                    a1,a0,32                # 0x1001ae0
+1001ae0:  ret                     
+10015b8:  mv                      a0,zero
+10015ba:  ld                      ra,8(sp)
+10015bc:  addi                    sp,sp,16
+10015be:  ret                     
+10017b4:  auipc                   ra,0                    # 0x10017b4
+10017b8:  jalr                    ra,ra,638
+1001a32:  addi                    sp,sp,-16
+1001a34:  sd                      ra,8(sp)
+1001a36:  sd                      s0,0(sp)
+1001a38:  mv                      s0,a0
+1001a3a:  auipc                   ra,0                    # 0x1001a3a
+1001a3e:  jalr                    ra,ra,-70
+10019f4:  ret                     
+1001a42:  auipc                   ra,0                    # 0x1001a42
+1001a46:  jalr                    ra,ra,-76
+10019f6:  addi                    sp,sp,-32
+10019f8:  sd                      ra,24(sp)
+10019fa:  sd                      s0,16(sp)
+10019fc:  sd                      s1,8(sp)
+10019fe:  lui                     a0,4096
+1001a02:  mv                      a0,a0
+1001a06:  lui                     s0,4096
+1001a0a:  mv                      s0,s0
+1001a0e:  bleu                    a0,s0,20                # 0x1001a22
+1001a22:  ld                      ra,24(sp)
+1001a24:  ld                      s0,16(sp)
+1001a26:  ld                      s1,8(sp)
+1001a28:  addi                    sp,sp,32
+1001a2a:  auipc                   t1,0                    # 0x1001a2a
+1001a2e:  jalr                    zero,t1,-54
+1001a4a:  auipc                   ra,0                    # 0x1001a4a
+1001a4e:  jalr                    ra,ra,-86
+1001a52:  mv                      a0,s0
+1001a54:  auipc                   ra,0                    # 0x1001a54
+1001a58:  jalr                    ra,ra,8
+1001a5c:  mv                      a1,a0
+1001a5e:  addi                    a7,zero,94
+1001a62:  ecall                   

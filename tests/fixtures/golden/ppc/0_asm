@@ -1,0 +1,467 @@
+2041c:  bl 0x20424
+20424:  mflr r4
+20428:  lwz r3, 0(r4)
+2042c:  add r4, r3, r4
+20430:  mr r3, r1
+20434:  rlwinm r1, r1, 0, 0, 0x1b
+20438:  li r0, 0
+2043c:  stwu r1, -0x10(r1)
+20440:  mtlr r0
+20444:  stw r0, 0(r1)
+20448:  bl 0x2044c
+2044c:  mflr r0
+20450:  stwu r1, -0x10(r1)
+20454:  stw r0, 0x14(r1)
+20458:  lwz r4, 0(r3)
+2045c:  addi r5, r3, 4
+20460:  lis r3, 2
+20464:  lis r6, 2
+20468:  lis r7, 2
+2046c:  addi r3, r3, 0x490
+20470:  addi r6, r6, 0x510
+20474:  addi r7, r7, 0xc20
+20478:  li r8, 0
+2047c:  bl 0x207fc
+20490:  mflr r0
+20494:  stwu r1, -0x10(r1)
+20498:  stw r0, 0x14(r1)
+2049c:  li r3, 0
+204a0:  stw r3, 0xc(r1)
+204a4:  li r4, 0xa
+204a8:  mtctr r4
+204ac:  lwz r4, 0xc(r1)
+204b0:  add r4, r3, r4
+204b4:  addi r3, r3, 1
+204b8:  stw r4, 0xc(r1)
+204bc:  bdnz 0x204ac
+204c0:  lwz r3, 0xc(r1)
+204c4:  lis r4, 0x6666
+204c8:  ori r4, r4, 0x6667
+204cc:  mulhw r4, r3, r4
+204d0:  srwi r5, r4, 0x1f
+204d4:  srwi r4, r4, 2
+204d8:  add r4, r4, r5
+204dc:  li r5, 1
+204e0:  mulli r4, r4, 0xa
+204e4:  subf r3, r4, r3
+204e8:  addi r3, r3, 0x30
+204ec:  stb r3, 0xb(r1)
+204f0:  addi r4, r1, 0xb
+204f4:  li r3, 1
+204f8:  bl 0x20ce4
+204fc:  li r3, 0
+20500:  lwz r0, 0x14(r1)
+20504:  addi r1, r1, 0x10
+20508:  mtlr r0
+2050c:  blr
+20510:  blr
+20514:  blr
+20518:  mflr r0
+2051c:  stwu r1, -0xd0(r1)
+20520:  stw r0, 0xd4(r1)
+20524:  stw r29, 0xc4(r1)
+20528:  addi r29, r1, 0x20
+2052c:  stw r28, 0xc0(r1)
+20530:  mr r28, r3
+20534:  stw r30, 0xc8(r1)
+20538:  mr r30, r4
+2053c:  li r4, 0
+20540:  mr r3, r29
+20544:  li r5, 0x98
+20548:  stw r26, 0xb8(r1)
+2054c:  stw r27, 0xbc(r1)
+20550:  li r27, 0
+20554:  bl 0x20dbc
+20558:  lis r3, 3
+2055c:  addi r5, r28, 8
+20560:  stw r28, 0xe08(r3)
+20564:  addi r3, r28, -4
+20568:  lwzu r7, 4(r3)
+2056c:  mr r6, r5
+20570:  mr r4, r27
+20574:  addi r5, r5, 4
+20578:  cmplwi r7, 0
+2057c:  addi r27, r27, 1
+20580:  bne 0x20568
+20584:  addi r3, r6, -8
+20588:  lis r5, 3
+2058c:  addi r3, r3, 4
+20590:  addi r5, r5, 0xee8
+20594:  stw r3, 8(r5)
+20598:  lwz r3, -4(r6)
+2059c:  cmplwi r3, 0
+205a0:  beq 0x205f8
+205a4:  slwi r4, r4, 2
+205a8:  add r4, r28, r4
+205ac:  cmplwi r3, 0x25
+205b0:  addi r5, r4, 8
+205b4:  bgt 0x205c4
+205b8:  lwz r6, 8(r4)
+205bc:  slwi r3, r3, 2
+205c0:  stwx r6, r29, r3
+205c4:  lwz r3, 0xc(r4)
+205c8:  mr r4, r5
+205cc:  cmplwi r3, 0
+205d0:  bne 0x205ac
+205d4:  lwz r3, 0xa0(r1)
+205d8:  lis r5, 3
+205dc:  lwz r4, 0x60(r1)
+205e0:  cmplwi r3, 0
+205e4:  stw r4, 0xf20(r5)
+205e8:  beq 0x20604
+20604:  lwz r3, 0x38(r1)
+20608:  lis r4, 3
+2060c:  addi r4, r4, 0xee8
+20610:  cmplwi r30, 0
+20614:  stw r3, 0x1c(r4)
+20618:  bne 0x20620
+20620:  cmplwi r30, 0
+20624:  bne 0x20630
+20630:  lis r4, 3
+20634:  lis r3, 3
+20638:  stw r30, 0xee4(r4)
+2063c:  addi r4, r30, 1
+20640:  addi r5, r30, -1
+20644:  stw r30, 0xee0(r3)
+20648:  lbzu r6, 1(r5)
+2064c:  cmplwi r6, 0x2f
+20650:  beq 0x20660
+20654:  cmplwi r6, 0
+20658:  beq 0x2066c
+2065c:  b 0x20664
+20660:  stw r4, 0xee0(r3)
+20664:  addi r4, r4, 1
+20668:  b 0x20648
+2066c:  addi r3, r1, 0x20
+20670:  bl 0x20a54
+20674:  lwz r3, 0x84(r1)
+20678:  bl 0x20514
+2067c:  lwz r3, 0x4c(r1)
+20680:  lwz r4, 0x50(r1)
+20684:  cmplw r3, r4
+20688:  bne 0x206a8
+2068c:  lwz r3, 0x54(r1)
+20690:  lwz r4, 0x58(r1)
+20694:  cmplw r3, r4
+20698:  bne 0x206a8
+2069c:  lwz r3, 0x7c(r1)
+206a0:  cmplwi r3, 0
+206a4:  beq 0x20754
+20754:  lwz r30, 0xc8(r1)
+20758:  lwz r29, 0xc4(r1)
+2075c:  lwz r28, 0xc0(r1)
+20760:  lwz r27, 0xbc(r1)
+20764:  lwz r26, 0xb8(r1)
+20768:  lwz r0, 0xd4(r1)
+2076c:  addi r1, r1, 0xd0
+20770:  mtlr r0
+20774:  blr
+20778:  mflr r0
+2077c:  stwu r1, -0x20(r1)
+20780:  stw r0, 0x24(r1)
+20784:  stw r29, 0x14(r1)
+20788:  stw r30, 0x18(r1)
+2078c:  bl 0x20510
+20790:  lis r3, 1
+20794:  lis r4, 1
+20798:  addi r3, r3, 0
+2079c:  addi r30, r4, 0
+207a0:  cmplw r30, r3
+207a4:  bge 0x207e4
+207e4:  lwz r30, 0x18(r1)
+207e8:  lwz r29, 0x14(r1)
+207ec:  lwz r0, 0x24(r1)
+207f0:  addi r1, r1, 0x20
+207f4:  mtlr r0
+207f8:  blr
+207fc:  mflr r0
+20800:  stwu r1, -0x20(r1)
+20804:  stw r0, 0x24(r1)
+20808:  stw r28, 0x10(r1)
+2080c:  mr r28, r3
+20810:  stw r29, 0x14(r1)
+20814:  mr r29, r4
+20818:  slwi r3, r4, 2
+2081c:  lwz r4, 0(r5)
+20820:  add r3, r5, r3
+20824:  addi r3, r3, 4
+20828:  stw r30, 0x18(r1)
+2082c:  mr r30, r5
+20830:  bl 0x20518
+20834:  lis r3, 2
+20838:  addi r3, r3, 0x86c
+2083c:  mtctr r3
+20840:  mr r3, r28
+20844:  mr r4, r29
+20848:  mr r5, r30
+2084c:  bctrl
+2086c:  mflr r0
+20870:  stwu r1, -0x20(r1)
+20874:  stw r0, 0x24(r1)
+20878:  stw r28, 0x10(r1)
+2087c:  mr r28, r3
+20880:  slwi r3, r4, 2
+20884:  add r3, r5, r3
+20888:  stw r27, 0xc(r1)
+2088c:  addi r27, r3, 4
+20890:  stw r29, 0x14(r1)
+20894:  mr r29, r4
+20898:  stw r30, 0x18(r1)
+2089c:  mr r30, r5
+208a0:  bl 0x20778
+208a4:  mtctr r28
+208a8:  mr r3, r29
+208ac:  mr r4, r30
+208b0:  mr r5, r27
+208b4:  bctrl
+208b8:  bl 0x20c7c
+208bc:  mflr r0
+208c0:  stwu r1, -0x20(r1)
+208c4:  stw r0, 0x24(r1)
+208c8:  stw r30, 0x18(r1)
+208cc:  mr r30, r3
+208d0:  stw r3, 0(r3)
+208d4:  addi r3, r3, 0x7070
+208d8:  stw r29, 0x14(r1)
+208dc:  bl 0x20cd8
+208e0:  cmpwi r3, 0
+208e4:  blt 0x20950
+208e8:  bgt 0x208f8
+208ec:  lis r3, 3
+208f0:  li r4, 1
+208f4:  stb r4, 0xee8(r3)
+208f8:  li r3, 2
+208fc:  lis r4, 3
+20900:  lis r5, 3
+20904:  stw r3, 0x18(r30)
+20908:  addi r3, r4, 0xe0c
+2090c:  addi r4, r5, 0xee8
+20910:  li r0, 0xe8
+20914:  addi r29, r4, 0x20
+20918:  sc
+2091c:  bns+ 0x20924
+20924:  stw r3, 0x10(r30)
+20928:  addi r3, r30, 0x44
+2092c:  stw r29, 0x58(r30)
+20930:  stw r3, 0x44(r30)
+20934:  lis r3, 3
+20938:  lwz r3, 0xedc(r3)
+2093c:  stw r30, 4(r30)
+20940:  stw r3, 0xc(r30)
+20944:  li r3, 0
+20948:  stw r30, 8(r30)
+2094c:  b 0x20954
+20954:  lwz r30, 0x18(r1)
+20958:  lwz r29, 0x14(r1)
+2095c:  lwz r0, 0x24(r1)
+20960:  addi r1, r1, 0x20
+20964:  mtlr r0
+20968:  blr
+2096c:  mflr r0
+20970:  stwu r1, -0x20(r1)
+20974:  stw r0, 0x24(r1)
+20978:  lis r4, 3
+2097c:  addi r6, r4, 0xee8
+20980:  lwz r7, 0x14(r6)
+20984:  subfic r8, r3, -0x70
+20988:  lwz r4, 0x18(r6)
+2098c:  lwz r5, 0x10(r6)
+20990:  addi r7, r7, -1
+20994:  stw r28, 0x10(r1)
+20998:  and r7, r7, r8
+2099c:  lwz r28, 0xc(r6)
+209a0:  nor r8, r4, r4
+209a4:  add r6, r3, r5
+209a8:  slwi r8, r8, 2
+209ac:  stw r29, 0x14(r1)
+209b0:  cmplwi r28, 0
+209b4:  stw r30, 0x18(r1)
+209b8:  add r29, r6, r8
+209bc:  add r30, r3, r7
+209c0:  stw r26, 8(r1)
+209c4:  stw r27, 0xc(r1)
+209c8:  beq 0x20a24
+20a24:  stw r4, 0(r29)
+20a28:  mr r3, r30
+20a2c:  stw r29, 0x6c(r30)
+20a30:  lwz r30, 0x18(r1)
+20a34:  lwz r29, 0x14(r1)
+20a38:  lwz r28, 0x10(r1)
+20a3c:  lwz r27, 0xc(r1)
+20a40:  lwz r26, 8(r1)
+20a44:  lwz r0, 0x24(r1)
+20a48:  addi r1, r1, 0x20
+20a4c:  mtlr r0
+20a50:  blr
+20a54:  mflr r0
+20a58:  stwu r1, -0x10(r1)
+20a5c:  stw r0, 0x14(r1)
+20a60:  lwz r7, 0x14(r3)
+20a64:  cmplwi r7, 0
+20a68:  beq 0x20b58
+20a6c:  lwz r4, 0xc(r3)
+20a70:  lis r5, 3
+20a74:  lwz r6, 0x10(r3)
+20a78:  lis r3, 0
+20a7c:  lwz r10, 0xe04(r5)
+20a80:  mtctr r7
+20a84:  addi r7, r3, 0
+20a88:  li r8, 0
+20a8c:  cmplwi cr1, r7, 0
+20a90:  li r3, 0
+20a94:  mr r9, r4
+20a98:  lwz r12, 0(r9)
+20a9c:  cmplwi r12, 6
+20aa0:  bne 0x20ab0
+20aa4:  lwz r3, 8(r9)
+20aa8:  subf r3, r3, r4
+20aac:  b 0x20b08
+20ab0:  beq cr1, 0x20ac8
+20ac8:  cmplwi r12, 7
+20acc:  mr r11, r9
+20ad0:  beq 0x20ad8
+20ad4:  mr r11, r8
+20ad8:  xoris r8, r12, 0x6474
+20adc:  cmplwi r8, 0xe551
+20ae0:  bne 0x20b04
+20ae4:  lwz r8, 0x14(r9)
+20ae8:  cmplw r8, r10
+20aec:  ble 0x20b04
+20af0:  andis. r10, r8, 0xff80
+20af4:  beq 0x20afc
+20af8:  lis r8, 0x80
+20afc:  mr r10, r8
+20b00:  stw r8, 0xe04(r5)
+20b04:  mr r8, r11
+20b08:  add r9, r9, r6
+20b0c:  bdnz 0x20a98
+20b10:  cmplwi r8, 0
+20b14:  beq 0x20b58
+20b58:  lis r3, 3
+20b5c:  addi r3, r3, 0xe10
+20b60:  lwz r4, 0x10(r3)
+20b64:  lwz r5, 0xc(r3)
+20b68:  lwz r3, 4(r3)
+20b6c:  add r6, r5, r3
+20b70:  addi r7, r4, -1
+20b74:  neg r6, r6
+20b78:  and r6, r7, r6
+20b7c:  add r6, r6, r5
+20b80:  lis r5, 3
+20b84:  cmplwi r4, 3
+20b88:  addi r5, r5, 0xe10
+20b8c:  and r3, r7, r3
+20b90:  stw r6, 0xc(r5)
+20b94:  stw r3, 0x14(r5)
+20b98:  bgt 0x20ba4
+20b9c:  li r4, 4
+20ba0:  stw r4, 0x10(r5)
+20ba4:  add r3, r3, r6
+20ba8:  lis r7, 3
+20bac:  add r3, r3, r4
+20bb0:  addi r6, r7, 0xee8
+20bb4:  addi r3, r3, 0x7b
+20bb8:  stw r4, 0x14(r6)
+20bbc:  rlwinm r4, r3, 0, 0, 0x1d
+20bc0:  cmplwi r4, 0xb5
+20bc4:  stw r4, 0x10(r6)
+20bc8:  blt 0x20bf4
+20bf4:  addi r3, r5, 0x18
+20bf8:  bl 0x2096c
+20bfc:  bl 0x208bc
+20c00:  cmpwi r3, 0
+20c04:  bge 0x20c10
+20c10:  lwz r0, 0x14(r1)
+20c14:  addi r1, r1, 0x10
+20c18:  mtlr r0
+20c1c:  blr
+20c20:  blr
+20c24:  mflr r0
+20c28:  stwu r1, -0x20(r1)
+20c2c:  stw r0, 0x24(r1)
+20c30:  lis r3, 1
+20c34:  lis r4, 1
+20c38:  stw r29, 0x14(r1)
+20c3c:  addi r29, r4, 0
+20c40:  stw r30, 0x18(r1)
+20c44:  addi r30, r3, 0
+20c48:  cmplw r29, r30
+20c4c:  ble 0x20c60
+20c60:  bl 0x20c20
+20c64:  lwz r30, 0x18(r1)
+20c68:  lwz r29, 0x14(r1)
+20c6c:  lwz r0, 0x24(r1)
+20c70:  addi r1, r1, 0x20
+20c74:  mtlr r0
+20c78:  blr
+20c7c:  mflr r0
+20c80:  stwu r1, -0x10(r1)
+20c84:  stw r0, 0x14(r1)
+20c88:  stw r30, 8(r1)
+20c8c:  mr r30, r3
+20c90:  bl 0x20c20
+20c94:  bl 0x20c24
+20c98:  bl 0x20c20
+20c9c:  mr r3, r30
+20ca0:  bl 0x20ca4
+20ca4:  stwu r1, -0x10(r1)
+20ca8:  stw r30, 8(r1)
+20cac:  mr r30, r3
+20cb0:  li r0, 0xea
+20cb4:  sc
+20cd8:  mr r2, r3
+20cdc:  li r3, 0
+20ce0:  blr
+20ce4:  mflr r0
+20ce8:  stwu r1, -0x10(r1)
+20cec:  stw r0, 0x14(r1)
+20cf0:  mr r6, r5
+20cf4:  mr r5, r4
+20cf8:  mr r4, r3
+20cfc:  li r3, 4
+20d00:  li r7, 0
+20d04:  li r8, 0
+20d08:  li r9, 0
+20d0c:  bl 0x20d50
+20d10:  bl 0x20d70
+20d14:  lwz r0, 0x14(r1)
+20d18:  addi r1, r1, 0x10
+20d1c:  mtlr r0
+20d20:  blr
+20d24:  mr r0, r3
+20d28:  mr r3, r4
+20d2c:  mr r4, r5
+20d30:  mr r5, r6
+20d34:  mr r6, r7
+20d38:  mr r7, r8
+20d3c:  mr r8, r9
+20d40:  sc
+20d44:  bns+ 0x20d4c
+20d4c:  blr
+20d50:  mflr r0
+20d54:  stwu r1, -0x10(r1)
+20d58:  stw r0, 0x14(r1)
+20d5c:  bl 0x20d24
+20d60:  lwz r0, 0x14(r1)
+20d64:  addi r1, r1, 0x10
+20d68:  mtlr r0
+20d6c:  blr
+20d70:  mflr r0
+20d74:  stwu r1, -0x10(r1)
+20d78:  stw r0, 0x14(r1)
+20d7c:  li r4, -0xfff
+20d80:  cmplw r3, r4
+20d84:  stw r30, 8(r1)
+20d88:  blt 0x20da0
+20da0:  lwz r30, 8(r1)
+20da4:  lwz r0, 0x14(r1)
+20da8:  addi r1, r1, 0x10
+20dac:  mtlr r0
+20db0:  blr
+20dbc:  cmplwi r5, 0
+20dc0:  beqlr
+20dc4:  addi r6, r3, -1
+20dc8:  mtctr r5
+20dcc:  stbu r4, 1(r6)
+20dd0:  bdnz 0x20dcc
+20dd4:  blr

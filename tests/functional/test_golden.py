@@ -55,3 +55,29 @@ def test_hello_trace_golden_queries_reproduce():
   committed = _load_json(os.path.join(GOLDEN, "hello_trace", "queries.json"))
   regenerated = ct.export_queries(HELLO_TRACE, 0, committed["arch"], clnums=committed["clnums"])
   assert _canon(regenerated) == _canon(committed)
+
+
+# Per-arch golden captures (Task 12). Each dir holds a committed plugin capture of that arch's
+# loop fixture; regenerating its queries.json from the committed bytes must reproduce the file.
+MULTIARCH_GOLDENS = ["arm", "aarch64", "mips", "ppc", "riscv64"]
+
+
+@pytest.mark.parametrize("name", MULTIARCH_GOLDENS)
+def test_multiarch_golden_queries_reproduce(name):
+  d = os.path.join(GOLDEN, name)
+  if not os.path.exists(os.path.join(d, "queries.json")):
+    pytest.skip("no golden capture for %s (see tests/fixtures/golden/README.md)" % name)
+  committed = _load_json(os.path.join(d, "queries.json"))
+  regenerated = ct.export_queries(
+    os.path.join(d, "0"), 0, committed["arch"], clnums=committed["clnums"]
+  )
+  assert _canon(regenerated) == _canon(committed)
+
+
+@pytest.mark.parametrize("name", MULTIARCH_GOLDENS)
+def test_multiarch_golden_has_instructions(name):
+  d = os.path.join(GOLDEN, name)
+  if not os.path.exists(os.path.join(d, "0")):
+    pytest.skip("no golden capture for %s" % name)
+  t = ct.load_trace(d)
+  assert t.type_counts()["I"] > 15  # the loop ran

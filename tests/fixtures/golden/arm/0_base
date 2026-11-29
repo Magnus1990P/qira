@@ -1,0 +1,4 @@
+10000-101c0 0 /home/localadmin/src/qira/tests/fixtures/bin/arm/loop
+201c0-20914 1c0 /home/localadmin/src/qira/tests/fixtures/bin/arm/loop
+30914-30918 914 /home/localadmin/src/qira/tests/fixtures/bin/arm/loop
+407ff6a0-40800000 0 tests/fixtures/golden/arm/0_env

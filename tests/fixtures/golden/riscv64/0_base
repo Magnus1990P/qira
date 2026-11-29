@@ -1,0 +1,4 @@
+1000000-1000520 0 /home/localadmin/src/qira/tests/fixtures/bin/riscv64/loop
+1001520-1001b12 520 /home/localadmin/src/qira/tests/fixtures/bin/riscv64/loop
+1002b14-1002b18 b14 /home/localadmin/src/qira/tests/fixtures/bin/riscv64/loop
+7f7b3d2f0490-7f7b3d2f1000 0 tests/fixtures/golden/riscv64/0_env
