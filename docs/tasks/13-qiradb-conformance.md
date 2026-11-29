@@ -161,12 +161,17 @@ machine; Stage 4 should compare on the same host.
 
 ## What could not be verified, and what you need to run
 
-1. **Docker** (Claude cannot run podman). Please run and share the output:
+1. **Docker** (Claude cannot run podman). **User run of `docker/test.sh` (2026-11-29):** the
+   `test` stage passes on **debian:13** and on **ubuntu:26.04** (138 passed, 8 skipped, 1 `ui`
+   deselected = the full 147; `samples/legacy/` is not in the image). So the wheel builds and
+   passes the conformance suite on both bases. On Ubuntu, the "starts" check then failed:
+   `test.sh` ran the runtime image `qira:ubuntu26.04`, which only `build.sh` builds, so podman
+   tried to resolve the short name against registries. `test.sh` now builds the runtime image
+   itself. Still to run:
    ```sh
-   podman build -f docker/Dockerfile --target qiradb-build -t qira:qiradb-build .   # the wheel + its sha256
-   BASES="debian:13 ubuntu:26.04" docker/test.sh                                   # suite incl. qiradb/tests on the wheel
+   BASES="ubuntu:26.04" docker/test.sh                                             # the "starts" check
+   podman build -f docker/Dockerfile --target qiradb-build -t qira:qiradb-build .   # twice: same wheel sha256?
    ```
-   Running `qiradb-build` twice should print the same wheel sha256 (it is reproducible locally).
 2. **hadolint** on the new stage: Claude's auto mode refused to run `uvx` (it downloads a tool
    from PyPI). Please run `uvx --from hadolint-bin hadolint docker/Dockerfile` (or your usual
    hadolint).
