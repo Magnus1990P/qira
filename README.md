@@ -11,9 +11,11 @@ This is the Python 3 fork of QIRA, being modernised to run on Debian 13. Done so
 port (Task 1), the QEMU 11.1 plugin tracer replacing the QEMU 2.5 fork (Tasks 3, 5, 11, 12), the
 CI and golden fixtures (Stage 0), the qiradb wheel and conformance suite (Task 13), the new core
 package `qira.core` with its `qira-core` command (Tasks 10, 14), fork/replay (Task 15) and
-multithreaded programs (Task 16). Next is tracing Windows binaries under Wine (Task 17), then the
-FastAPI server (Stage 2) and the new UI (Stage 3). See [UPGRADE.md](UPGRADE.md) for the roadmap,
-what is in progress and the open issues.
+multithreaded programs (Task 16). Linux comes first: next is the FastAPI server with a Docker
+deployment of the whole stack and an interactive user test (Stage 2), then the removal of the
+legacy code and the new UI (Stage 3). Tracing Windows binaries under Wine is deferred until QIRA
+on Linux is complete. See [UPGRADE.md](UPGRADE.md) for the roadmap, what is in progress and the
+open issues.
 
 ## Supported OS
 
@@ -25,7 +27,8 @@ Tracer: the QEMU 11.1 TCG plugin (tracers/qemu-plugin/, libqira.so), loaded into
   register reads (R records) are derived for x86, arm and aarch64 only.
 Docker images for debian:13 and ubuntu:26.04 are defined in docker/ (a best-effort CI job builds
   the debian:13 one).
-Windows binaries are view-only (from a trace captured elsewhere) until Stage 1B (Wine).
+Windows binaries are view-only (from a trace captured elsewhere); Wine support (Stage 1B) is
+  deferred until QIRA on Linux is complete.
 </pre>
 
 ## Installing release
@@ -68,7 +71,8 @@ step. For tracing, use the devenv shell above. `install.sh` still targets Ubuntu
 sudo; don't use it (see [UPGRADE.md](UPGRADE.md) Task 4).
 
 Docker: `docker/build.sh` builds the image (upstream QEMU 11.1.3 + `libqira.so` built from
-source), `docker/test.sh` runs the tests in it.
+source), `docker/test.sh` runs the tests in it. A compose deployment of the whole stack with an
+operating guide is planned (UPGRADE.md Task 23).
 
 ## Using it
 
@@ -88,7 +92,7 @@ Two commands exist until Stage 2 merges them:
 A trace of a multithreaded program records which thread ran each instruction and when threads
 started and exited (`<id>_tidmap`, `<id>_threads.jsonl`); `qira.core` can follow one thread. The
 legacy UI shows the process view only. The Python API is documented in [docs/api.md](docs/api.md)
-(`uv sync --group docs && uv run --group docs mkdocs build`).
+(built with Zensical: `uv run --group docs zensical build --strict`).
 
 Settings (environment variables, usually set in `.env`; see `.env.example`):
 
@@ -211,9 +215,9 @@ u -- make undefined at iaddr
 
 Windows binaries are currently **view-only**: QIRA can display a trace captured elsewhere (e.g.
 `tests_manual/windows/`), and `qira-core info` identifies a PE file, but it cannot record one yet.
-Tracing Windows binaries under Wine inside the QEMU plugin is the next task (Task 17, a go/no-go
-spike), and a Windows-native tracer (DynamoRIO) is planned for Stage 5 (see
-[UPGRADE.md](UPGRADE.md)). The old Python 2.7 `install.bat` path is gone.
+Tracing Windows binaries under Wine inside the QEMU plugin (Tasks 17 and 24, starting with a
+go/no-go spike) is deferred until QIRA on Linux is complete, and a Windows-native tracer
+(DynamoRIO) is planned for Stage 5 (see [UPGRADE.md](UPGRADE.md)). The old Python 2.7 `install.bat` path is gone.
 
 
 ## Session state

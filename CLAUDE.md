@@ -18,11 +18,16 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
   plus `QIRA_TRACE_ENV` names and `qira-core trace --env`; it is stored in meta.json, so never pass
   the whole shell environment (UPGRADE.md A10).
 - API reference: `docs/api.md` indexes one mkdocstrings page per package in `docs/reference/`;
-  add a page when a package lands (e.g. `qira.server`).
+  add a page when a package lands (e.g. `qira.server`). The site builds with Zensical
+  (`zensical.toml`; `uv run --group docs zensical build --strict`); docstring gates: interrogate
+  fail-under 95 and ruff `D` (google) for src/.
 - Don't run install.sh: it targets Ubuntu 16.04 and uses sudo.
 - Legacy reference: podman image qira-legacy. You can't run it; reference output is in samples/legacy/.
   Ask me to run anything else against it.
 - Work queue: UPGRADE.md "Task queue". When asked to do Task N, follow its rules there.
+  Linux first (user, 2026-12-11): Stage 2 (server, Docker deployment, interactive user test),
+  the Python 2 residue, Task 6, Task 4, then Stage 3 (UI); Windows under Wine (Tasks 17, 24) is
+  deferred until QIRA on Linux is complete.
 - Clean break: the modernized QIRA keeps no legacy code. `qira.legacy` only bridges the gap and is
   deleted in Task 6; don't build new features on it. Overall order: the table at the top of UPGRADE.md.
 
