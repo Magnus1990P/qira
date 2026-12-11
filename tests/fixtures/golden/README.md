@@ -26,8 +26,9 @@ the committed bytes. `x86_64`/`i386` live tracing for the same binaries is exerc
 **Refreshed for Stage 1A (Task 11b).** `loop/` was recaptured with the full x86_64 pipeline, so it
 now carries `R` records (capstone-derived), full `W` (rip every instruction, eflags/segment slots),
 resolved syscall names + `0_syscalls.jsonl`, library and `_env` modules in `0_base`, and a
-capstone-filled `0_asm`. `queries.json` is unchanged in shape (the legacy 17-register x86-64 view;
-register **values** vary per capture by ASLR). Arithmetic condition codes are still not in `EFLAGS`
+capstone-filled `0_asm`. Since Task 12, `queries.json` uses the `core/arch.py` x86_64 register view
+(26 named registers; it was the legacy 17-register view before); register **values** vary per
+capture by ASLR. Arithmetic condition codes are still not in `EFLAGS`
 (a QEMU plugin-API limit — see `docs/tasks/11b-tracer-registers.md`).
 
 **Blocked fixtures:** the autogen binaries `forktest`, `heaptest`, `test64`, `echo` are not
