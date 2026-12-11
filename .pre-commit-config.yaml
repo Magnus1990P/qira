@@ -23,6 +23,12 @@ repos:
         entry: uv run mypy
         language: system
         pass_filenames: false
+      - id: interrogate
+        name: docstring coverage (src/qira)
+        entry: uv run --group docs interrogate -c pyproject.toml src/qira
+        language: system
+        files: ^src/qira/
+        pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

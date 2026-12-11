@@ -114,7 +114,18 @@ select = ["E", "W", "F", "I", "UP", "B", "C4"]
 ignore = [
   "E501",    # long lines (mostly strings) are left to the formatter, not failed
   "UP031",   # keep %-formatting: it is the house style across the codebase
+  "D105",    # magic methods: interrogate ignores them too (ignore-magic)
+  "D107",    # __init__: documented on the class (interrogate ignore-init-method)
+  "D403",    # summaries may start with a lowercase proper name (capstone, qiradb)
 ]
+# Docstring gate (pydocstyle, Google style, matching mkdocstrings): src/ only. Tests, qiradb
+# and the legacy bridge are not held to it.
+extend-select = ["D"]
+pydocstyle.convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D"]
+"src/qira/legacy/**" = ["D"]
 
 [tool.mypy]
 # src/qira is the clean-break core; the gate starts lenient here and tightens as it grows.
@@ -125,8 +136,8 @@ ignore_missing_imports = true
 
 [tool.interrogate]
 # Docstring-coverage gate for the modern core (docs-author agent).  Only src/qira; the
-# legacy code is removed in Task 6.  fail-under starts lenient and rises as the core grows.
-fail-under = 0
+# legacy code is removed in Task 6.  95 leaves room for small helpers (coverage is 100%).
+fail-under = 95
 ignore-init-method = true
 ignore-module = false
 ignore-private = true

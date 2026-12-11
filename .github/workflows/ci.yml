@@ -29,6 +29,8 @@ jobs:
         run: uv run ruff format --check src tests qiradb
       - name: mypy
         run: uv run mypy
+      - name: docstring coverage (interrogate, fail-under in pyproject.toml)
+        run: uv run --group docs interrogate -c pyproject.toml src/qira
 
   test:
     runs-on: ubuntu-latest
