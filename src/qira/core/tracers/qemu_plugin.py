@@ -282,6 +282,9 @@ class QemuPluginBackend(TracerBackend):
                 "big_endian": arch.big_endian,
                 "binary_sha1": meta.binary_sha1 or _sha1(binary),
                 "qemu_version": _qemu_version(qemu_bin),
+                # the plugin writes <id>_tidmap / <id>_threads.jsonl (Task 16)
+                "format_version": 2,
+                "threads": True,
             }
         )
         self._finish(run_id, meta, arch)

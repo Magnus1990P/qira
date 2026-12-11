@@ -12,7 +12,9 @@ only thing qiradb reads). ``R`` records for clnum *N* are inserted immediately a
 clnum's ``I`` record, keeping every clnum's records physically contiguous, which
 ``FetchChangesByClnum`` relies on. Each ``R`` carries the register's value as of the start of
 the instruction (the running write state before the instruction's own ``W`` records), matching
-the legacy tracer.
+the legacy tracer. In a multithreaded trace (Task 16) the running state is kept per thread
+(``<id>_tidmap``): a ``W`` updates the state of the thread that ran its clnum, and an ``R``
+reads the state of the thread running the instruction.
 
 Instruction bytes come from the files mapped in ``<id>_base`` (the plugin's module map), the
 same source ``static2`` disassembles from, so no separate disassembly file is needed (the
@@ -34,6 +36,7 @@ import capstone
 
 from qira.core import log
 from qira.core.arch import Arch
+from qira.core.threads import TidMap
 
 
 @dataclass(frozen=True)
@@ -156,6 +159,7 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   """
   log_path = os.path.join(trace_dir, str(run_id))
   base_path = os.path.join(trace_dir, "%d_base" % run_id)
+  tidmap = TidMap.load(os.path.join(trace_dir, "%d_tidmap" % run_id))
 
   with open(log_path, "rb") as f:
     header = f.read(log.RECORD_SIZE)
@@ -170,17 +174,18 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   disasm_cache: dict[int, tuple[tuple[int, ...], str]] = {}
 
   out: list[log.Change] = []
-  regvals: dict[int, int] = {}
+  thread_regs: dict[int | None, dict[int, int]] = {}  # tid -> register state (None: no tidmap)
   added = 0
   for address, data, clnum, flags in changes:
     ctype = log.flag_to_type(flags)
     if ctype == "R":
       continue  # drop prior R records; we recompute them
     if ctype == "W" and address < reg_bytes and address % regsize == 0:
-      regvals[address] = data
+      thread_regs.setdefault(tidmap.tid(clnum), {})[address] = data
     out.append((address, data, clnum, flags))
     if ctype != "I":
       continue
+    regvals = thread_regs.setdefault(tidmap.tid(clnum), {})
     pc = address
     cached = disasm_cache.get(pc)
     if cached is None:

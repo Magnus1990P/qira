@@ -43,7 +43,11 @@ class TraceMeta(BaseModel):
   the arch/register layout, the binary identity, and the fork/replay lineage.
   """
 
+  # 1: one thread. 2 (Task 16): the trace has ``<id>_tidmap`` / ``<id>_threads.jsonl`` and its
+  # log can hold records out of clnum order (a thread's writes after another thread's
+  # instruction); readers of version 1 treat the whole trace as one thread.
   format_version: int = 1
+  threads: bool = False
   tracer: str
   arch: str
   register_names: list[str | None]
@@ -128,6 +132,28 @@ class Instruction(BaseModel):
   address: int
   size: int
   text: str = ""
+
+
+class ThreadInfo(BaseModel):
+  """One thread of a trace (Task 16): its lifecycle and when it ran.
+
+  ``spawn_clnum`` is the parent thread's ``clone`` return (0 for the main thread);
+  ``first_clnum``/``last_clnum`` span its runs in the ``_tidmap`` (``None`` if it never ran a
+  traced instruction); ``exit_clnum`` is when it exited, or when the process ended with it alive.
+  ``forked`` marks the single thread of a guest ``fork()`` child trace, whose ``parent_tid`` is
+  the forking thread in the parent process.
+  """
+
+  tid: int
+  parent_tid: int | None = None
+  spawn_clnum: int | None = None
+  start_pc: int | None = None
+  first_clnum: int | None = None
+  last_clnum: int | None = None
+  exit_clnum: int | None = None
+  instructions: int = 0
+  switches: int = 0
+  forked: bool = False
 
 
 class TraceInfo(BaseModel):

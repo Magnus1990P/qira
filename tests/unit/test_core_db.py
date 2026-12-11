@@ -99,3 +99,39 @@ def test_log_tail_empty_and_invalid(tmp_path):
   assert db._log_tail(p) is None
   write_log(p, [(0x10, 1, 0, V | INS), (0, 0, 0, 0)])  # an invalid record
   assert db._log_tail(p) == (0, 0)
+
+
+def test_log_tail_skips_records_of_earlier_clnums(tmp_path):
+  # Task 16: a thread's late register write (clnum 1) follows another thread's instruction (2)
+  p = str(tmp_path / "0")
+  write_log(
+    p,
+    [(0x10, 1, 1, V | INS), (0x14, 1, 2, V | INS), (0, 5, 2, V | W | 32), (4, 6, 1, V | W | 32)],
+  )
+  assert db._log_tail(p) == (2, 2)
+
+
+def test_format_2_threads_through_traceDB(tmp_path):
+  # Task 16: a format 2 trace opens, and TraceDB passes the tid filters through to qiradb
+  from qira.core.threads import write_tidmap
+
+  d = _trace(
+    tmp_path,
+    [
+      (0x10, 4, 1, V | INS),
+      (0, 0xA, 1, V | W | 32),
+      (0x14, 4, 2, V | INS),
+      (0, 0xB, 2, V | W | 32),
+    ],
+  )
+  write_tidmap(str(tmp_path / "0_tidmap"), [(0, 7), (2, 8)])
+  _meta(format_version=2, threads=True, big_endian=False).save(tmp_path / "0.meta.json")
+  t = db.open_trace(d, 0)
+  assert t.meta is not None and t.meta.threads
+  assert [t.tid(c) for c in (1, 2)] == [7, 8]
+  assert t.registers(2) == {"A": 0xB, "B": 0}
+  assert t.registers(2, tid=7) == {"A": 0xA, "B": 0}
+  assert t.raw_registers(2, tid=8)[0] == 0xB
+  assert t.changes(2, tid=7) == [] and len(t.changes(2, tid=8)) == 2
+  assert t.clnums_by_address(0, "W", 0, 10, 0, tid=8) == [2]
+  assert [x["tid"] for x in t.threads()] == [7, 8]

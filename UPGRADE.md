@@ -69,8 +69,9 @@ All merged into `develop`. Details and verification are in the task reports.
 | IDA-bridge WS host fix | `fix/ida-ws-host` | `web/client/ida.js` derived the IDA socket from `ws://localhost:3003`, so the bridge failed when the UI was viewed on any other host (I11); it now uses `window.location.hostname`. |
 | Task 14: core package — rest (Stage 1D) | `feature/core-rest` | `core/binary.py` (`identify` → `BinaryInfo`; ELF via `core.arch`, PE/Mach-O via **LIEF**), the `core/static/` package (Python 3 / capstone 5 port of `static2`, `Arch`-driven, JSON name cache, no BAP/pickle), `core/analysis.py` (the five kept analyses as pure functions), and `core/program.py` + `core/trace.py` + `TraceStore` — **no constructor threads**, no `/tmp/qira_binary` symlink, no `tregs`; the `qira_asm_file` ordering bug is designed out. `qira info`/`qira show` CLI. A REPL opens a trace through `qira.core` and gets registers/memory/instructions/syscalls, checked against `golden/loop/queries.json`. [Report](docs/tasks/14-core-rest.md). |
 | Task 15: fork/replay (Stage 1A) | `feature/tracer-fork` | **Fork-at-clnum** works again on the plugin: a deterministic re-run (`setarch -R` + a `-seed`, argv/env/cwd recorded in `meta.json`) whose syscalls are answered from the parent's new `<id>_replay` record through QEMU's syscall filter until the fork point; `<child>_mods` is applied there with the register/memory write APIs. A guest `fork()` gives the child process its own trace (`parent_id` in the header). `exit_group` and more kernel writes (`readv`, time, `wait4`, …) are recorded. `QemuPluginBackend.fork_at`, `qira-core fork RUN CLNUM --reg/--mem`. Instruction-level nondeterminism (`rdtsc`) is not replayed. [Report](docs/tasks/15-tracer-fork.md). |
+| Task 16: multithreaded programs (Stage 1E) | `feature/threads` | The plugin keeps per-thread state in a per-vCPU scoreboard and serializes record writes under one lock; every record carries its own thread's clnum (so a threaded log has late, out-of-order records). New sidecars `<id>_tidmap` (thread per clnum) and `<id>_threads.jsonl` (spawn/fork/exit); `meta.json` `format_version` 2. qiradb: per-thread register history, `fetch_tid`, `get_threads`, `tid` filters, late records indexed by clnum (+ conformance). Core: `ThreadInfo`, `Trace.threads()`, `tid` on queries and `analyse`, per-thread `R` records. A guest fork child now copies exactly the history up to the fork. API/UI parts are Stages 2/3. [Report](docs/tasks/16-threads.md). |
 
-Tests: `uv run pytest` → 243 passed (`tests/` and `qiradb/tests/`; 1 `ui`). `./qira` traces x86_64
+Tests: `uv run pytest` → 282 passed (`tests/` and `qiradb/tests/`; 1 `ui`). `./qira` traces x86_64
 binaries live with the plugin (build it with `make -C tracers/qemu-plugin` in the devenv shell); the
 new core traces via `qira-core trace BINARY`, identifies and inspects with `qira-core info`/`show`,
 and opens a trace for queries and analyses through `qira.core` (`Program`/`Trace`).
@@ -80,10 +81,13 @@ and opens a trace for queries and analyses through `qira.core` (`Program`/`Trace
 The order is the table at the top of this file. Tasks 1–3, 5, **Stage 0** (8–9), **Task 10**
 (core foundation), **Task 11 + 11b** (x86_64 trace fidelity: sidecars, memory, and full
 register `W`/`R`), **Task 12** (multi-arch tracer), **Task 13** (qiradb wheel + conformance) and
-**Task 14** (core package — rest) and **Task 15** (fork/replay) are done; the Docker stages (13, and Task 12's widened
+**Task 14** (core package — rest), **Task 15** (fork/replay) and **Task 16** (threads) are done; the Docker stages (13, and Task 12's widened
 `QEMU_TARGETS`/Meson build) still have to be built by the user. Next, in **Stage 1**:
 
-1. The rest of Stage 1: **Task 16** (threads), then **Task 17** (Wine spike).
+1. The rest of Stage 1: **Task 17** (Wine spike).
+   * Done in **Task 16**: multithreaded programs in the tracer, qiradb and the core. Fork-at-clnum
+     replay of a multithreaded trace is not deterministic (thread scheduling is not recorded);
+     the replay stops at the first syscall mismatch and continues live.
    * Done in **Task 15**: fork-at-clnum replay and guest `fork()`. The legacy UI's `forkat` still
      raises `NotImplementedError` (no new features on `qira.legacy`); Task 21 wires it to
      `QemuPluginBackend.fork_at`. Open question in the Task 15 report: `meta.json` now stores the
@@ -188,7 +192,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 14 | [x] Stage 1D core package — rest: `binary`/`program`/`trace`/`analysis`/`static`; `qira info`/`show` ([report](docs/tasks/14-core-rest.md)) | `feature/core-rest` | Tasks 10, 11 | — |
 | 12 | [x] Stage 1A multi-arch tracer: data-driven arch layout; i386/arm/aarch64/mips/mipsel/ppc/riscv64; Meson build; widened Docker `QEMU_TARGETS`; per-arch golden fixtures ([report](docs/tasks/12-tracer-multiarch.md); Docker build still needs a podman run by the user) | `feature/tracer-multiarch` | Tasks 10, 11 | Build/run the widened Docker image with podman (user-only) |
 | 15 | [x] Stage 1A fork-at-clnum replay (`parent`/`start_clnum`/`id`, syscall filter, `_mods`, write APIs) + guest `fork()` ([report](docs/tasks/15-tracer-fork.md)) | `feature/tracer-fork` | Tasks 11, 14 | — |
-| 16 | [ ] Stage 1E multithreaded programs: per-vCPU plugin, `_threads.jsonl`/`_tidmap`, per-thread qiradb, core `ThreadInfo` | `feature/threads` | Tasks 11, 13, 14 | — |
+| 16 | [x] Stage 1E multithreaded programs: per-vCPU plugin, `_threads.jsonl`/`_tidmap`, per-thread qiradb, core `ThreadInfo` ([report](docs/tasks/16-threads.md)) | `feature/threads` | Tasks 11, 13, 14 | — |
 | 17 | [ ] Stage 1B Windows pt 1 — Wine-under-QEMU spike (go/no-go) + PE module tracking | `feature/wine-spike` | Tasks 12, 14 | — |
 | 7 | [ ] Port the remaining Python 2 code that is kept (angr tracer, concrete executor, IDA plugin, test scripts) to Python 3 | `feature/py3-residual` | Stage 1 | Enter the devenv shell once if `devenv.nix` gains `bap` (step 4) |
 | 18 | [ ] Stage 2 config + CLI: pydantic-settings `Settings` (upgrades the Task 10 `config.py` stub), click `qira run/serve/trace/clean/config`, extend `.env.example` | `feature/server-config-cli` | Stage 1 | — |
@@ -200,8 +204,8 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 6 | [ ] Remove the legacy code (everything but `web/`) | `feature/remove-legacy` | Stage 2, Task 7 | — |
 | 4 | [ ] Install on Debian 13: `install.sh` as a user install of the modern stack (uv tool + QEMU + plugin) | `feature/install-debian13` | Task 6 | — |
 
-**Stage 1** (§3) is split into Tasks 10–17; Tasks 10, 11, 11b, 12, 13, 14 and 15 are done, so
-**Task 16** (threads) is next, then 17. **Stage 2** (§4, the
+**Stage 1** (§3) is split into Tasks 10–17; Tasks 10, 11, 11b, 12, 13, 14, 15 and 16 are done,
+so **Task 17** (Wine spike) is next. **Stage 2** (§4, the
 FastAPI server) is split into **Tasks 18–23** and runs after Task 7. Dependencies are in the "Needs
 in `develop`" column; done tasks keep their reports in `docs/tasks/`. Run one task per session.
 
@@ -875,7 +879,7 @@ a time. A `fork()` stays a separate trace (as today); a thread is part of its pr
 | Layer | Change |
 |---|---|
 | Tracer (1A) | QEMU linux-user runs each guest thread on its own vCPU, in parallel. The plugin today assumes one vCPU (a global `clnum`, one syscall in flight). Move per-thread state into per-vCPU scoreboards; hand out `clnum` atomically and write records under one lock so the log stays ordered; map vCPU → guest TID from the `clone`/`clone3` return value and `vcpu_init`. Register diffs are per thread. |
-| Format | The 24-byte `struct change` stays. New sidecars: `<id>_threads.jsonl` (`spawn`: tid, parent tid, clnum, start pc; `exit`: tid, clnum) and `<id>_tidmap` (sorted `u32 start_clnum, u32 tid` pairs, one per thread switch). `meta.json`: `format_version` 2, `threads: true`. Readers of version 1 treat the whole trace as one thread. |
+| Format | The 24-byte `struct change` stays. New sidecars: `<id>_threads.jsonl` (`spawn`: tid, parent tid, clnum, start pc; `exit`: tid, clnum) and `<id>_tidmap` (sorted `u32 start_clnum, u32 tid` pairs, one per thread switch). `meta.json`: `format_version` 2, `threads: true`. Readers of version 1 treat the whole trace as one thread. In format 2 a record carries its own thread's clnum, so records can follow a later clnum's `I` record (Task 16; qiradb indexes them by clnum). |
 | qiradb (1C, Stage 4) | Register history per thread (memory stays shared); `get_threads()`, `fetch_tid(clnum)`, and an optional `tid` filter on `fetch_registers`, `fetch_changes_by_clnum`, `fetch_clnums_by_address_and_type`. Conformance tests with a synthetic two-thread log. |
 | Core (1D) | `core/models.py`: `ThreadInfo`; `core/trace.py` lists the threads; `get_instruction_flow` and the analyses accept a `tid`. |
 | API (Stage 2) | `GET /api/v1/traces/{id}/threads`; a `tid` query parameter on the history endpoints; a WebSocket event when a thread spawns or exits in a live trace. |
@@ -888,7 +892,7 @@ round-trips) and the per-thread qiradb queries; a functional test that traces a 
 loops forever) and checks the thread count, that each spawn clnum matches a `clone` return in
 `_strace`, and per-thread register values; a UI test (Stage 3) for the lanes.
 
-**Done when:** the functional test passes on x86_64, and the API (Stage 2) and UI (Stage 3)
+**Done when:** the functional test passes on x86_64 (**done in Task 16**), and the API (Stage 2) and UI (Stage 3)
 show the threads of `threads.c`.
 
 ---
