@@ -9,7 +9,9 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
   static2/, web/); the trace database is the workspace member `qiradb` (`qiradb/`, Task 13). Tracer:
   QEMU 11.1 TCG plugin (`tracers/qemu-plugin/`, Task 5), built with Meson and data-driven across
   i386/x86_64/arm/aarch64/mips/mipsel/ppc/riscv64 (Task 12; layout from `core/arch.py`, mips has no
-  readable registers so it records I/L/S + pc only). Build it with
+  readable registers so it records I/L/S + pc only). Fork/replay (Task 15): `qira-core fork RUN CLNUM`
+  re-runs a trace (setarch -R + -seed, syscalls replayed from `<id>_replay`) and applies `_mods`;
+  a guest fork() gets its own trace. Build it with
   `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
 - Don't run install.sh: it targets Ubuntu 16.04 and uses sudo.
 - Legacy reference: podman image qira-legacy. You can't run it; reference output is in samples/legacy/.
