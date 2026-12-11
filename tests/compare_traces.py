@@ -37,17 +37,15 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 
-from qira.legacy import arch, qira_log, qiradb
+from qira.legacy import qira_log
 
-# arch descriptor tables: [regname_list, regsize, is_big_endian, arch_name, ...]
-ARCHES = {
-  "x86-64": arch.X64REGS,
-  "i386": arch.X86REGS,
-  "arm": arch.ARMREGS,
-  "aarch64": arch.AARCH64REGS,
-  "mips": arch.MIPSREGS,
-  "ppc": arch.PPCREGS,
-}
+import qiradb
+from qira.core import arch as _arch
+
+# arch name/alias -> Arch descriptor (core/arch.py is the single source now; "x86-64" stays a
+# valid --arch via the alias). The canonical names are the --arch choices.
+ARCHES = _arch.ARCHES
+ARCH_CHOICES = sorted(a.name for a in _arch.ALL_ARCHES) + ["x86-64"]
 
 _SYSCALL_N = re.compile(r"^syscall_\d+$")
 
@@ -187,14 +185,14 @@ def load_trace(directory: str, trace_id: str = "0") -> Trace:
 # ---------------------------------------------------------------------------
 
 
-def register_file(changes, tregs):
+def register_file(changes, arch):
   """Yield (clnum, pc, {regname: value}) at each instruction start.
 
   Values are tracked from both R and W register records (both carry the
   current value in ``data``).  Registers QIRA does not name (padding / out of
   range) are ignored.
   """
-  names, regsize = tregs[0], tregs[1]
+  names, regsize = arch.register_names, arch.register_size
   nregs = len(names)
   state = {}
   cur = None
@@ -220,13 +218,9 @@ def register_file(changes, tregs):
 # ---------------------------------------------------------------------------
 
 
-def _sp_index(names) -> int | None:
-  """Index of the stack-pointer register in an arch name list, or None."""
-  upper = [n.upper() if n else n for n in names]
-  for cand in ("RSP", "ESP", "SP"):
-    if cand in upper:
-      return upper.index(cand)
-  return None
+def _sp_index(arch) -> int | None:
+  """Index of the stack-pointer register slot for an Arch, or None."""
+  return arch.sp_index
 
 
 def _sample_clnums(lo: int, hi: int, n: int = 5) -> list[int]:
@@ -251,7 +245,7 @@ def export_queries(
 
   ``logpath`` is the trace log file itself (e.g. ``golden/loop/0`` or the
   single-file ``fixtures/bin/hello_trace``) and ``trace_index`` its numeric id.
-  Reads it with the in-repo :class:`qira.legacy.qiradb.PyTrace` (the same reader
+  Reads it with the in-repo :class:`qiradb.PyTrace` (the same reader
   the web middleware uses), so the exported JSON is exactly what QIRA serves for
   that capture.  Used to build the Task 9 golden fixtures: the committed JSON is
   regenerated from the committed trace bytes and compared, which detects
@@ -262,9 +256,9 @@ def export_queries(
   """
   import time
 
-  tregs = ARCHES[arch_name]
-  names, regsize = tregs[0], tregs[1]
-  regcount, big_endian = len(names), bool(tregs[2])
+  arch = ARCHES[arch_name]
+  names, regsize = arch.register_names, arch.register_size
+  regcount, big_endian = arch.register_count, arch.big_endian
 
   db = qiradb.PyTrace(logpath, trace_index, regsize, regcount, big_endian)
   end = time.time() + timeout
@@ -276,7 +270,7 @@ def export_queries(
   lo, hi = db.get_minclnum(), db.get_maxclnum()
   if clnums is None:
     clnums = _sample_clnums(lo, hi)
-  sp_idx = _sp_index(names)
+  sp_idx = _sp_index(arch)
 
   queries: dict[str, dict] = {}
   for clnum in clnums:
@@ -524,7 +518,7 @@ def _main_diff(argv):
   ap.add_argument(
     "--arch",
     default="x86-64",
-    choices=sorted(ARCHES),
+    choices=ARCH_CHOICES,
     help="architecture for register naming (default x86-64)",
   )
   args = ap.parse_args(argv)
@@ -552,7 +546,7 @@ def _main_export(argv):
   ap.add_argument(
     "--arch",
     default="x86-64",
-    choices=sorted(ARCHES),
+    choices=ARCH_CHOICES,
     help="architecture for register naming (default x86-64)",
   )
   ap.add_argument(

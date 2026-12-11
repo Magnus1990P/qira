@@ -35,7 +35,7 @@ from . import qira_log
 
 LIMIT = 0
 
-from flask import Flask, Response
+from flask import Flask, Response, send_file
 from flask_socketio import SocketIO, emit
 
 app = Flask(__name__)
@@ -396,22 +396,21 @@ def serve(path):
   # best security?
   if ".." in path:
     return "", 404
+  full = os.path.join(qira_config.WEB_DIR, path)
+  if not os.path.isfile(full):
+    return "", 404
   ext = path.split(".")[-1]
 
-  try:
-    with open(os.path.join(qira_config.WEB_DIR, path), "rb") as f:
+  # QIRA's own client modules are wrapped in an IIFE that provides `stream`
+  if ext == 'js' and path.startswith('client/') and not path.startswith('client/compatibility/'):
+    with open(full, "rb") as f:
       dat = f.read()
-  except:
-    return ""
-  if ext == 'js' and not path.startswith('client/compatibility/') and path.startswith('client/'):
-    dat = b"(function(){"+dat+b"})();"
+    return Response(b"(function(){" + dat + b"})();", mimetype="application/javascript")
 
-  if ext == 'js':
-    return Response(dat, mimetype="application/javascript")
-  elif ext == 'css':
-    return Response(dat, mimetype="text/css")
-  else:
-    return Response(dat, mimetype="text/html")
+  # everything else (libraries, css, fonts, index.html): let Flask stream the file with a
+  # correct Content-Length and MIME type. Fixes large static files truncating under the
+  # dev server (NS_ERROR_NET_PARTIAL_TRANSFER) and fonts served as text/html (sanitizer reject).
+  return send_file(full)
 
 
 # must go at the bottom

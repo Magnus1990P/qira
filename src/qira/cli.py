@@ -16,6 +16,16 @@ from qira.config import QiraConfig
 from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
 
+def _config_with_overrides(trace_dir: str | None, asm_file: str | None = None) -> QiraConfig:
+  config = QiraConfig.from_env()
+  overrides: dict[str, object] = {}
+  if trace_dir:
+    overrides["trace_file_base"] = os.path.join(trace_dir, "")
+  if asm_file:
+    overrides["asm_file"] = asm_file
+  return config.with_overrides(**overrides) if overrides else config
+
+
 @click.group()
 @click.version_option(package_name="qira")
 def cli() -> None:
@@ -29,14 +39,7 @@ def cli() -> None:
 @click.option("--asm", "asm_file", type=click.Path(dir_okay=False), help="disassembly output file")
 def trace(binary: str, args: tuple[str, ...], trace_dir: str | None, asm_file: str | None) -> None:
   """Trace BINARY (with optional ARGS) using the QEMU plugin tracer."""
-  config = QiraConfig.from_env()
-  overrides: dict[str, object] = {}
-  if trace_dir:
-    overrides["trace_file_base"] = os.path.join(trace_dir, "")
-  if asm_file:
-    overrides["asm_file"] = asm_file
-  if overrides:
-    config = config.with_overrides(**overrides)
+  config = _config_with_overrides(trace_dir, asm_file)
 
   backend = QemuPluginBackend(config)
   result = backend.trace(binary, list(args))
@@ -46,6 +49,41 @@ def trace(binary: str, args: tuple[str, ...], trace_dir: str | None, asm_file: s
     "meta: arch=%s regs=%d qemu=%s sha1=%s"
     % (meta.arch, meta.register_count, meta.qemu_version, meta.binary_sha1[:12])
   )
+
+
+@cli.command()
+@click.argument("binary", type=click.Path(exists=True, dir_okay=False))
+def info(binary: str) -> None:
+  """Identify BINARY and summarise its static view (arch, entry, functions)."""
+  from qira.core.program import Program
+
+  program = Program(binary)
+  b = program.binary
+  click.echo("binary: %s" % b.path)
+  click.echo("format=%s os=%s arch=%s sha1=%s" % (b.format, b.os, b.arch, b.sha1[:12]))
+  if b.format == "elf":
+    program.analyze()
+    entry = program.static["entry"]
+    click.echo("entry=0x%x functions=%d" % (entry, len(program.static["functions"])))
+
+
+@cli.command()
+@click.argument("binary", type=click.Path(exists=True, dir_okay=False))
+@click.option("--run", "run_id", type=int, default=0, help="which numbered trace to open")
+@click.option("--trace-dir", type=click.Path(file_okay=False), help="where the trace lives")
+def show(binary: str, run_id: int, trace_dir: str | None) -> None:
+  """Open a recorded trace of BINARY and print a summary (registers, memory, syscalls)."""
+  from qira.core.program import Program
+
+  config = _config_with_overrides(trace_dir)
+  program = Program(binary, config=config)
+  trace = program.open_trace(run_id)
+  mn, mx = trace.minclnum(), trace.maxclnum()
+  click.echo("trace %d: clnums %d..%d" % (run_id, mn, mx))
+  regs = trace.registers(mx - 1)
+  pc = regs.get("RIP") or regs.get("EIP") or regs.get("PC")
+  click.echo("final pc=%s registers=%d" % (hex(pc) if pc else "?", len(regs)))
+  click.echo("syscalls=%d" % len(trace.syscalls()))
 
 
 def main() -> None:

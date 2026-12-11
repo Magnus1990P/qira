@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=75", "Cython>=3.1"]
+requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -19,6 +19,8 @@ dependencies = [
   "pillow>=11",
   "click>=8.1",              # qira.cli (Stage 1D)
   "pydantic>=2",             # qira.core.models (Stage 1D)
+  "qiradb",                  # the trace database (workspace member qiradb/, Stage 1C)
+  "lief>=1.0.0",
 ]
 
 [project.scripts]
@@ -35,6 +37,16 @@ dev = [
   "ruff>=0.8",                        # lint + format (uv run ruff check / format)
   "mypy>=1.13",                       # type check of src/qira (uv run mypy)
   "pre-commit>=4",                    # local hooks; wired through devenv git-hooks
+  "hypothesis>=6.100",                # property tests (qiradb conformance, log format)
+  "pytest-benchmark>=5.1",            # qiradb benchmarks (qiradb/tests/test_benchmarks.py)
+  "meson>=1.4",                       # build the QEMU plugin (tracers/qemu-plugin, Task 12)
+  "ninja>=1.11",                      # meson's backend
+]
+# Cross-compiling the per-arch test binaries (tests/fixtures/src/build.sh, Task 12). Opt-in:
+# a plain `uv sync` stays small. zig cc is a self-contained cross toolchain for every arch.
+#   uv run --group cross tests/fixtures/src/build.sh
+cross = [
+  "ziglang>=0.13",
 ]
 # Documentation autogeneration (docs-author agent). Opt-in: not installed by a plain `uv sync`.
 #   uv sync --group docs && uv run --group docs mkdocs build
@@ -49,7 +61,7 @@ docs = [
 # src/qira is the top-level package. The legacy code stays where it is and is installed as
 # qira.legacy (middleware/), qira.legacy.static2 (static2/) and qira.legacy.web (web/).
 package-dir = { "qira" = "src/qira", "qira.legacy" = "middleware", "qira.legacy.static2" = "static2", "qira.legacy.web" = "web" }
-packages = ["qira", "qira.core", "qira.core.tracers", "qira.legacy", "qira.legacy.qiradb", "qira.legacy.static2", "qira.legacy.web"]
+packages = ["qira", "qira.core", "qira.core.static", "qira.core.tracers", "qira.legacy", "qira.legacy.static2", "qira.legacy.web"]
 
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }
@@ -57,19 +69,15 @@ version = { file = "VERSION" }
 [tool.setuptools.package-data]
 "qira.legacy.web" = ["**/*"]
 
-[tool.uv]
-# rebuild the qiradb extension when its sources change
-cache-keys = [
-  { file = "pyproject.toml" },
-  { file = "setup.py" },
-  { file = "middleware/qiradb/**/*.pyx" },
-  { file = "middleware/qiradb/**/*.pxd" },
-  { file = "middleware/qiradb/**/*.cpp" },
-  { file = "middleware/qiradb/**/*.h" },
-]
+[tool.uv.workspace]
+# qiradb is its own distribution (a standalone wheel; Stage 4 swaps the backend behind its API)
+members = ["qiradb"]
+
+[tool.uv.sources]
+qiradb = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "qiradb/tests"]
 # tests/ is on sys.path so modules in tests/{unit,functional,ui}/ can `from conftest import …`
 # and `import compare_traces` (the shared fixtures and the trace-diff tool at tests/ root)
 pythonpath = ["tests"]

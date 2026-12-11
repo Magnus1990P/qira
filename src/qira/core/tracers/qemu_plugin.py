@@ -2,8 +2,10 @@
 
 Wraps the existing ``libqira.so`` loaded into an upstream ``qemu-<arch>`` (built in Task 5),
 reproducing the command the legacy ``qira_program.plugin_command`` builds, and writes the
-``<id>.meta.json`` sidecar after the run. Task 10 supports x86_64 only (the plugin itself is
-x86_64-only until Task 12); other arches raise :class:`NotImplementedError`.
+``<id>.meta.json`` sidecar after the run. Task 12 made the plugin data-driven, so every
+architecture in :data:`qira.core.arch.ARCHES` with a layout is supported (i386, x86_64, arm,
+aarch64, mips/mipsel, ppc, riscv64); a binary whose arch has no layout raises
+:class:`NotImplementedError`.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import subprocess
 
 from qira.config import QiraConfig
 from qira.core import arch as _arch
+from qira.core import regaccess
 from qira.core.tracers.base import TraceResult, TracerBackend
 from qira.core.models import TraceMeta
 
@@ -79,9 +82,9 @@ class QemuPluginBackend(TracerBackend):
 
     def resolve_arch(self, binary: str) -> _arch.Arch:
         a = _arch.detect_arch(binary)
-        if a.qemu_target != "x86_64":
+        if not a.plugin_register_names:
             raise NotImplementedError(
-                "the plugin tracer supports x86_64 only in Task 10; %s is Task 12" % a.name
+                "no plugin register layout for %s (add one to core/arch.py)" % a.name
             )
         return a
 
@@ -116,6 +119,13 @@ class QemuPluginBackend(TracerBackend):
         # the traced binary may exit non-zero by design; the trace is what matters, and the
         # plugin's atexit handler finalises the log header when the process exits.
         subprocess.run(cmd, check=False)
+
+        # the plugin records register writes but cannot observe reads; derive the R records
+        # from capstone and fold them into the log (see qira.core.regaccess).
+        try:
+            regaccess.annotate_reads(log_dir, run_id, arch)
+        except (OSError, ValueError):
+            pass  # a readable trace without R records beats no trace
 
         meta = TraceMeta(
             tracer=self.name,

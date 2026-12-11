@@ -1,0 +1,4 @@
+10000-1041c 0 /home/localadmin/src/qira/tests/fixtures/bin/ppc/loop
+2041c-20e04 41c /home/localadmin/src/qira/tests/fixtures/bin/ppc/loop
+30e04-30e08 e04 /home/localadmin/src/qira/tests/fixtures/bin/ppc/loop
+407ff680-40800000 0 tests/fixtures/golden/ppc/0_env

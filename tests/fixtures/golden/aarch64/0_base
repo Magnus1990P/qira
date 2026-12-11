@@ -1,0 +1,5 @@
+1000000-1000560 0 /home/localadmin/src/qira/tests/fixtures/bin/aarch64/loop
+1010560-1010c74 560 /home/localadmin/src/qira/tests/fixtures/bin/aarch64/loop
+1020c78-1020cb0 c78 /home/localadmin/src/qira/tests/fixtures/bin/aarch64/loop
+1030cb0-1030cb4 cb0 /home/localadmin/src/qira/tests/fixtures/bin/aarch64/loop
+7f896e846470-7f896e847000 0 tests/fixtures/golden/aarch64/0_env

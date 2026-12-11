@@ -1,0 +1,473 @@
+204b0:  bal	
+204b4:  move	s8,zero
+204c4:  lw	gp,0(ra)
+204c8:  subu	gp,ra,gp
+204cc:  move	a0,sp
+204d0:  lw	a1,8(ra)
+204d4:  addu	a1,a1,gp
+204d8:  lw	t9,4(ra)
+204dc:  addu	t9,t9,gp
+204e0:  li	at,-8
+204e4:  and	sp,sp,at
+204e8:  jalr	t9
+204ec:  addiu	sp,sp,-16
+204f0:  addiu	sp,sp,-32
+204f4:  sw	ra,28(sp)
+204f8:  lw	a1,0(a0)
+204fc:  lui	at,0x2
+20500:  addiu	at,at,3196
+20504:  sw	at,16(sp)
+20508:  sw	zero,20(sp)
+2050c:  lui	at,0x2
+20510:  addiu	at,at,1344
+20514:  addiu	a2,a0,4
+20518:  lui	v0,0x2
+2051c:  addiu	a3,v0,1472
+20520:  jal	
+20524:  move	a0,at
+20858:  addiu	sp,sp,-32
+2085c:  sw	ra,28(sp)
+20860:  sw	s2,24(sp)
+20864:  sw	s1,20(sp)
+20868:  sw	s0,16(sp)
+2086c:  move	s0,a2
+20870:  move	s1,a1
+20874:  move	s2,a0
+20878:  sll	at,a1,0x2
+2087c:  addu	at,a2,at
+20880:  lw	a1,0(a2)
+20884:  jal	
+20888:  addiu	a0,at,4
+205d0:  addiu	sp,sp,-208
+205d4:  sw	ra,204(sp)
+205d8:  sw	s2,200(sp)
+205dc:  sw	s1,196(sp)
+205e0:  sw	s0,192(sp)
+205e4:  move	s0,a1
+205e8:  move	s2,a0
+205ec:  addiu	s1,sp,40
+205f0:  move	a0,s1
+205f4:  li	a1,0
+205f8:  jal	
+205fc:  li	a2,152
+20e50:  beqz	a2,
+20e54:  nop
+20e58:  addu	v0,a0,a2
+20e5c:  move	v1,a0
+20e60:  sb	a1,0(v1)
+20e64:  addiu	v1,v1,1
+20e68:  bne	v1,v0,
+20e6c:  nop
+20e70:  jr	ra
+20e74:  move	v0,a0
+20600:  lui	at,0x3
+20604:  sw	s2,3768(at)
+20608:  lw	at,0(s2)
+2060c:  bnez	at,
+20610:  addiu	s2,s2,4
+20614:  lui	at,0x3
+20618:  addiu	at,at,3992
+2061c:  sw	s2,8(at)
+20620:  lw	v1,0(s2)
+20624:  beqz	v1,
+20628:  nop
+2062c:  addiu	v0,s2,8
+20630:  sltiu	at,v1,38
+20634:  beqz	at,
+20638:  nop
+2063c:  sll	at,v1,0x2
+20640:  addu	at,s1,at
+20644:  lw	v1,-4(v0)
+20648:  sw	v1,0(at)
+2064c:  addiu	at,v0,8
+20650:  lw	v1,0(v0)
+20654:  bnez	v1,
+20658:  move	v0,at
+2065c:  lui	at,0x3
+20660:  lw	v0,104(sp)
+20664:  sw	v0,4048(at)
+20668:  lw	v0,168(sp)
+2066c:  beqz	v0,
+20670:  nop
+20688:  lw	at,164(sp)
+2068c:  movz	s0,at,s0
+20690:  lui	at,0x1
+20694:  addiu	at,at,369
+20698:  lui	v0,0x3
+2069c:  addiu	v0,v0,3992
+206a0:  lw	v1,64(sp)
+206a4:  sw	v1,28(v0)
+206a8:  movz	s0,at,s0
+206ac:  lui	at,0x3
+206b0:  sw	s0,3988(at)
+206b4:  lui	v0,0x3
+206b8:  sw	s0,3984(v0)
+206bc:  addiu	v1,s0,1
+206c0:  li	a0,47
+206c4:  lbu	a1,-1(v1)
+206c8:  beq	a1,a0,
+206cc:  nop
+206e0:  sw	v1,3984(v0)
+206e4:  j	
+206e8:  addiu	v1,v1,1
+206d0:  bnez	a1,
+206d4:  nop
+206d8:  j	
+206dc:  nop
+206ec:  jal	
+206f0:  addiu	a0,sp,40
+20a98:  addiu	sp,sp,-24
+20a9c:  sw	ra,20(sp)
+20aa0:  lw	v1,20(a0)
+20aa4:  beqz	v1,
+20aa8:  nop
+20aac:  lw	a1,12(a0)
+20ab0:  lw	a0,16(a0)
+20ab4:  lui	a2,0x3
+20ab8:  lw	a3,3744(a2)
+20abc:  li	v0,0
+20ac0:  li	t0,6
+20ac4:  lui	at,0x0
+20ac8:  addiu	t1,at,0
+20acc:  li	t2,2
+20ad0:  lui	at,0x6474
+20ad4:  ori	t3,at,0xe551
+20ad8:  li	t4,0
+20adc:  move	t5,a1
+20ae0:  lw	t6,0(t5)
+20ae4:  bne	t6,t0,
+20ae8:  nop
+20aec:  lw	at,8(t5)
+20af0:  j	
+20af4:  subu	t4,a1,at
+20b40:  addiu	v1,v1,-1
+20b44:  bnez	v1,
+20b48:  addu	t5,t5,a0
+20af8:  beqz	t1,
+20afc:  nop
+20b14:  xori	at,t6,0x7
+20b18:  bne	t6,t3,
+20b1c:  movz	v0,t5,at
+20b20:  lw	t6,20(t5)
+20b24:  sltu	at,a3,t6
+20b28:  beqz	at,
+20b2c:  nop
+20b30:  srl	at,t6,0x17
+20b34:  lui	a3,0x80
+20b38:  movz	a3,t6,at
+20b3c:  sw	a3,3744(a2)
+20b4c:  beqz	v0,
+20b50:  nop
+20b94:  lui	at,0x3
+20b98:  addiu	at,at,3776
+20b9c:  lw	v1,4(at)
+20ba0:  lw	a0,12(at)
+20ba4:  lw	v0,16(at)
+20ba8:  addu	at,a0,v1
+20bac:  addiu	a2,v0,-1
+20bb0:  and	v1,a2,v1
+20bb4:  lui	a1,0x3
+20bb8:  addiu	a1,a1,3776
+20bbc:  sw	v1,20(a1)
+20bc0:  negu	at,at
+20bc4:  and	at,a2,at
+20bc8:  addu	a0,at,a0
+20bcc:  sltiu	at,v0,4
+20bd0:  beqz	at,
+20bd4:  sw	a0,12(a1)
+20bd8:  li	v0,4
+20bdc:  sw	v0,16(a1)
+20be0:  addu	at,v1,a0
+20be4:  addu	at,at,v0
+20be8:  addiu	at,at,123
+20bec:  lui	v1,0x3
+20bf0:  addiu	v1,v1,3992
+20bf4:  li	a0,-4
+20bf8:  sw	v0,20(v1)
+20bfc:  and	a1,at,a0
+20c00:  sltiu	at,a1,181
+20c04:  bnez	at,
+20c08:  sw	a1,16(v1)
+20c4c:  lui	at,0x3
+20c50:  addiu	a0,at,3800
+20c54:  jal	
+20c58:  nop
+209b8:  addiu	sp,sp,-48
+209bc:  sw	ra,44(sp)
+209c0:  sw	s5,40(sp)
+209c4:  sw	s4,36(sp)
+209c8:  sw	s3,32(sp)
+209cc:  sw	s2,28(sp)
+209d0:  sw	s1,24(sp)
+209d4:  sw	s0,20(sp)
+209d8:  li	at,-112
+209dc:  subu	at,at,a0
+209e0:  lui	v0,0x3
+209e4:  addiu	a1,v0,3992
+209e8:  lw	v0,20(a1)
+209ec:  addiu	v0,v0,-1
+209f0:  and	at,v0,at
+209f4:  lw	v1,16(a1)
+209f8:  addu	a2,a0,v1
+209fc:  lw	v0,24(a1)
+20a00:  nor	a3,v0,zero
+20a04:  sll	a3,a3,0x2
+20a08:  addu	s1,a2,a3
+20a0c:  lw	s2,12(a1)
+20a10:  beqz	s2,
+20a14:  addu	s0,a0,at
+20a68:  sw	v0,0(s1)
+20a6c:  sw	s1,108(s0)
+20a70:  move	v0,s0
+20a74:  lw	s0,20(sp)
+20a78:  lw	s1,24(sp)
+20a7c:  lw	s2,28(sp)
+20a80:  lw	s3,32(sp)
+20a84:  lw	s4,36(sp)
+20a88:  lw	s5,40(sp)
+20a8c:  lw	ra,44(sp)
+20a90:  jr	ra
+20a94:  addiu	sp,sp,48
+20c5c:  jal	
+20c60:  move	a0,v0
+2090c:  addiu	sp,sp,-24
+20910:  sw	ra,20(sp)
+20914:  sw	s0,16(sp)
+20918:  move	s0,a0
+2091c:  sw	a0,0(a0)
+20920:  jal	
+20924:  addiu	a0,a0,28784
+20d2c:  li	v0,4283
+20d30:  syscall
+20d34:  sra	at,v0,0x1f
+20d38:  xor	v1,v0,at
+20d3c:  subu	at,at,v1
+20d40:  movz	at,v0,a3
+20d44:  jr	ra
+20d48:  move	v0,at
+20928:  bltz	v0,
+2092c:  nop
+20930:  bnez	v0,
+20934:  nop
+20938:  lui	at,0x3
+2093c:  li	v0,1
+20940:  sb	v0,3992(at)
+20944:  li	at,2
+20948:  sw	at,24(s0)
+2094c:  lui	at,0x3
+20950:  addiu	a0,at,3772
+20954:  li	v0,4252
+20958:  syscall
+2095c:  sra	at,v0,0x1f
+20960:  addiu	v1,s0,68
+20964:  lui	a0,0x3
+20968:  addiu	a0,a0,3992
+2096c:  addiu	a0,a0,32
+20970:  sw	a0,88(s0)
+20974:  sw	v1,68(s0)
+20978:  xor	v1,v0,at
+2097c:  subu	at,at,v1
+20980:  movz	at,v0,a3
+20984:  li	v0,0
+20988:  lui	v1,0x3
+2098c:  sw	at,16(s0)
+20990:  lw	at,3980(v1)
+20994:  sw	at,12(s0)
+20998:  sw	s0,4(s0)
+2099c:  j	
+209a0:  sw	s0,8(s0)
+209a8:  lw	s0,16(sp)
+209ac:  lw	ra,20(sp)
+209b0:  jr	ra
+209b4:  addiu	sp,sp,24
+20c64:  bgez	v0,
+20c68:  nop
+20c70:  lw	ra,20(sp)
+20c74:  jr	ra
+20c78:  addiu	sp,sp,24
+206f4:  lw	a0,140(sp)
+206f8:  jal	
+206fc:  nop
+205c8:  jr	ra
+205cc:  nop
+20700:  lw	at,88(sp)
+20704:  lw	v0,84(sp)
+20708:  bne	v0,at,
+2070c:  nop
+20710:  lw	at,96(sp)
+20714:  lw	v0,92(sp)
+20718:  bne	v0,at,
+2071c:  nop
+20720:  lw	at,132(sp)
+20724:  beqz	at,
+20728:  nop
+207d8:  lw	s0,192(sp)
+207dc:  lw	s1,196(sp)
+207e0:  lw	s2,200(sp)
+207e4:  lw	ra,204(sp)
+207e8:  jr	ra
+207ec:  addiu	sp,sp,208
+2088c:  lui	at,0x2
+20890:  addiu	t9,at,2236
+20894:  move	a0,s2
+20898:  move	a1,s1
+2089c:  jalr	t9
+208a0:  move	a2,s0
+208bc:  addiu	sp,sp,-40
+208c0:  sw	ra,36(sp)
+208c4:  sw	s3,32(sp)
+208c8:  sw	s2,28(sp)
+208cc:  sw	s1,24(sp)
+208d0:  sw	s0,20(sp)
+208d4:  move	s0,a2
+208d8:  move	s1,a1
+208dc:  move	s2,a0
+208e0:  sll	at,a1,0x2
+208e4:  addu	at,a2,at
+208e8:  jal	
+208ec:  addiu	s3,at,4
+207f0:  addiu	sp,sp,-32
+207f4:  sw	ra,28(sp)
+207f8:  sw	s2,24(sp)
+207fc:  sw	s1,20(sp)
+20800:  sw	s0,16(sp)
+20804:  lui	at,0x1
+20808:  addiu	s0,at,0
+2080c:  lui	at,0x1
+20810:  addiu	s1,at,0
+20814:  jal	
+20818:  sltu	s2,s1,s0
+205c0:  jr	ra
+205c4:  nop
+2081c:  beqz	s2,
+20820:  nop
+20840:  lw	s0,16(sp)
+20844:  lw	s1,20(sp)
+20848:  lw	s2,24(sp)
+2084c:  lw	ra,28(sp)
+20850:  jr	ra
+20854:  addiu	sp,sp,32
+208f0:  move	a0,s1
+208f4:  move	a1,s0
+208f8:  move	t9,s2
+208fc:  jalr	t9
+20900:  move	a2,s3
+20540:  addiu	sp,sp,-32
+20544:  sw	ra,28(sp)
+20548:  sw	zero,24(sp)
+2054c:  li	v0,0
+20550:  li	v1,10
+20554:  lw	at,24(sp)
+20558:  addu	at,v0,at
+2055c:  addiu	v0,v0,1
+20560:  bne	v0,v1,
+20564:  sw	at,24(sp)
+20568:  lui	at,0x6666
+2056c:  ori	at,at,0x6667
+20570:  lw	v0,24(sp)
+20574:  mult	v0,at
+20578:  mfhi	at
+2057c:  srl	v1,at,0x1f
+20580:  sra	at,at,0x2
+20584:  addu	at,at,v1
+20588:  sll	v1,at,0x1
+2058c:  sll	at,at,0x3
+20590:  addiu	a1,sp,20
+20594:  addu	at,at,v1
+20598:  subu	at,v0,at
+2059c:  addiu	at,at,48
+205a0:  sb	at,20(sp)
+205a4:  li	a0,1
+205a8:  jal	
+205ac:  li	a2,1
+20d4c:  addiu	sp,sp,-40
+20d50:  sw	ra,36(sp)
+20d54:  move	a3,a2
+20d58:  move	a2,a1
+20d5c:  move	a1,a0
+20d60:  sw	zero,24(sp)
+20d64:  sw	zero,20(sp)
+20d68:  sw	zero,16(sp)
+20d6c:  jal	
+20d70:  li	a0,4004
+20dd8:  addiu	sp,sp,-40
+20ddc:  sw	ra,36(sp)
+20de0:  lw	at,56(sp)
+20de4:  lw	v0,60(sp)
+20de8:  lw	v1,64(sp)
+20dec:  sw	v1,24(sp)
+20df0:  sw	v0,20(sp)
+20df4:  jal	
+20df8:  sw	at,16(sp)
+20d88:  move	at,a3
+20d8c:  move	v0,a0
+20d90:  lw	t1,24(sp)
+20d94:  lw	t0,20(sp)
+20d98:  lw	a3,16(sp)
+20d9c:  move	a0,a1
+20da0:  move	a1,a2
+20da4:  move	a2,at
+20da8:  addiu	sp,sp,-32
+20dac:  sw	t0,16(sp)
+20db0:  sw	t1,20(sp)
+20db4:  addu	v0,zero,v0
+20db8:  syscall
+20dbc:  addiu	sp,sp,32
+20dc0:  sra	at,v0,0x1f
+20dc4:  xor	v1,v0,at
+20dc8:  subu	at,at,v1
+20dcc:  movz	at,v0,a3
+20dd0:  jr	ra
+20dd4:  move	v0,at
+20dfc:  lw	ra,36(sp)
+20e00:  jr	ra
+20e04:  addiu	sp,sp,40
+20d74:  jal	
+20d78:  move	a0,v0
+20e08:  sltiu	at,a0,-4095
+20e0c:  bnez	at,
+20e10:  nop
+20e3c:  jr	ra
+20e40:  move	v0,a0
+20d7c:  lw	ra,36(sp)
+20d80:  jr	ra
+20d84:  addiu	sp,sp,40
+205b0:  li	v0,0
+205b4:  lw	ra,28(sp)
+205b8:  jr	ra
+205bc:  addiu	sp,sp,32
+20904:  jal	
+20908:  move	a0,v0
+20ce8:  addiu	sp,sp,-24
+20cec:  sw	ra,20(sp)
+20cf0:  sw	s0,16(sp)
+20cf4:  jal	
+20cf8:  move	s0,a0
+20c7c:  jr	ra
+20c80:  nop
+20cfc:  jal	
+20d00:  nop
+20c84:  addiu	sp,sp,-32
+20c88:  sw	ra,28(sp)
+20c8c:  sw	s1,24(sp)
+20c90:  sw	s0,20(sp)
+20c94:  lui	at,0x1
+20c98:  addiu	s0,at,0
+20c9c:  lui	at,0x1
+20ca0:  addiu	s1,at,0
+20ca4:  sltu	at,s1,s0
+20ca8:  beqz	at,
+20cac:  nop
+20ccc:  jal	
+20cd0:  nop
+20cd4:  lw	s0,20(sp)
+20cd8:  lw	s1,24(sp)
+20cdc:  lw	ra,28(sp)
+20ce0:  jr	ra
+20ce4:  addiu	sp,sp,32
+20d04:  jal	
+20d08:  nop
+20d0c:  jal	
+20d10:  move	a0,s0
+20d14:  li	v0,4246
+20d18:  syscall

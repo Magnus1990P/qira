@@ -30,8 +30,9 @@ def test_from_env_defaults():
   assert c.trace_file_base == "/tmp/qira_logs/"
   assert c.asm_file == "/tmp/qira_asm"
   assert c.trace_libraries is False
-  # the plugin default sits under the tracer dir
-  assert c.qemu_plugin.endswith("qemu-plugin/libqira.so")
+  # the plugin default sits under the tracer dir (the meson build/ copy is preferred when built)
+  assert c.qemu_plugin.endswith("libqira.so")
+  assert "qemu-plugin" in c.qemu_plugin
 
 
 def test_immutable_and_with_overrides():

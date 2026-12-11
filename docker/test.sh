@@ -12,6 +12,9 @@ for base in $BASES; do
   tag="qira:${base//:/}"
   echo "== tests on $base"
   "$ENGINE" build -f docker/Dockerfile --build-arg "BASE=$base" --target test -t "$tag-test" .
+  # build the runtime image too (cached stages, so cheap): running "$tag" must not depend on an
+  # earlier build.sh, or podman resolves the short name against registries and fails
+  "$ENGINE" build -f docker/Dockerfile --build-arg "BASE=$base" -t "$tag" .
   echo "== $tag starts"
   "$ENGINE" run --rm "$tag" --help > /dev/null
 done

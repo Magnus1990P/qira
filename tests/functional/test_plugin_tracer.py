@@ -1,7 +1,7 @@
 """The QEMU plugin tracer (tracers/qemu-plugin/libqira.so) tracing a live binary.
 
 Skipped unless an upstream qemu-x86_64 and the built plugin are both available.
-Build the plugin first:  make -C tracers/qemu-plugin   (in the devenv shell).
+Build the plugin first:  meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build   (in the devenv shell).
 
 Checks the trace files the plugin writes (the legacy format), that the instruction
 sequence matches the legacy capture when samples/legacy/0 is present, and that the
@@ -27,7 +27,7 @@ pytestmark = [
   pytest.mark.skipif(qemu is None, reason="no qemu-x86_64 (enter the devenv shell)"),
   pytest.mark.skipif(
     not os.path.exists(qira_config.QEMU_PLUGIN),
-    reason="libqira.so not built (run: make -C tracers/qemu-plugin)",
+    reason="libqira.so not built (run: meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build)",
   ),
 ]
 

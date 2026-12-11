@@ -24,3 +24,20 @@ def test_trace_command_help():
 def test_trace_missing_binary_errors():
   res = CliRunner().invoke(cli, ["trace", "/no/such/binary"])
   assert res.exit_code != 0  # click validates the path exists
+
+
+def test_commands_are_registered():
+  res = CliRunner().invoke(cli, ["--help"])
+  assert res.exit_code == 0
+  for cmd in ("trace", "info", "show"):
+    assert cmd in res.output
+
+
+def test_info_on_elf(tmp_path):
+  from conftest import LOOP
+
+  res = CliRunner().invoke(cli, ["info", LOOP])
+  assert res.exit_code == 0, res.output
+  assert "arch=x86_64" in res.output
+  assert "format=elf" in res.output
+  assert "functions=" in res.output

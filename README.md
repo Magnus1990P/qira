@@ -36,7 +36,7 @@ git clone https://github.com/geohot/qira.git
 cd qira/
 cp .env.example .env # QIRA_* settings, edit as needed
 direnv allow         # or: devenv shell (runs uv sync: creates .venv and compiles qiradb)
-make -C tracers/qemu-plugin   # build libqira.so (needed before ./qira can trace)
+meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build   # build libqira.so (needed before ./qira can trace)
 uv run pytest        # tests
 ./qira /bin/ls /     # or: uv run qira /bin/ls /
 </pre>

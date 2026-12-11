@@ -41,10 +41,12 @@ def test_python_m_qira():
 
 
 def test_legacy_is_under_qira_legacy():
-  # the top-level qira package is src/qira; the old flat names are gone (issue I6)
+  # qira is a package and the old flat names are gone (issue I6). Checked by path suffix
+  # so it holds for an editable checkout (src/qira) and an installed copy (site-packages/qira).
   r = _fresh(
-    "import qira, qira.legacy.qira_program, importlib.util as u; "
-    "print(qira.__file__.endswith('src/qira/__init__.py'), u.find_spec('qira.qira_program') is None)"
+    "import os, qira, qira.legacy.qira_program, importlib.util as u; "
+    "print(qira.__file__.endswith(os.path.join('qira', '__init__.py')), "
+    "u.find_spec('qira.qira_program') is None)"
   )
   assert r.returncode == 0, r.stderr
   assert r.stdout.split() == ["True", "True"]

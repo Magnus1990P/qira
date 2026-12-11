@@ -29,7 +29,10 @@ def test_open_golden_loop_with_arch_fallback():
   t = db.open_trace(GOLDEN_LOOP, 0, arch="x86_64")
   assert t.maxclnum() == 149  # the Task 2 headline (149 instructions)
   regs = t.registers(t.maxclnum() - 1)
-  assert "RIP" in regs and len(regs) == 17
+  # 26 named registers: 16 GPRs + RIP + EFLAGS + 6 segment selectors + FS_BASE/GS_BASE
+  # (Task 11b widened x86_64; the 4 lazy-flag padding slots are unnamed and dropped)
+  assert "RIP" in regs and len(regs) == 26
+  assert {"EFLAGS", "FS_BASE", "CS"} <= regs.keys()
 
 
 def test_open_without_meta_or_arch_raises(tmp_path):
@@ -53,7 +56,7 @@ def test_capture_and_read_back_via_meta(tmp_path):
   assert os.path.exists(os.path.join(str(tmp_path), "0.meta.json"))
   meta = result.meta
   assert meta.arch == "x86_64"
-  assert meta.register_size == 8 and meta.register_count == 17
+  assert meta.register_size == 8 and meta.register_count == 30  # Task 11b widened x86_64
   assert meta.tracer == "qemu-plugin"
   assert meta.qemu_version and meta.qemu_version.startswith("11.")
 

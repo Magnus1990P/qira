@@ -24,7 +24,7 @@ def _have_tracer():
 
 @pytest.mark.skipif(
   not _have_tracer(),
-  reason="no tracer: build the plugin (make -C tracers/qemu-plugin) in the devenv "
+  reason="no tracer: build the plugin (meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build) in the devenv "
   "shell, or provide %s (UPGRADE.md Task 5)" % LEGACY_TRACER,
 )
 def test_loop_runs(tmp_path, monkeypatch):

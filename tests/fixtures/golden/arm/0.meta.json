@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "tracer": "qemu-plugin",
+  "arch": "arm",
+  "register_names": [
+    "R0",
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "R6",
+    "R7",
+    "R8",
+    "R9",
+    "R10",
+    "R11",
+    "IP",
+    "SP",
+    "LR",
+    "PC",
+    "CPSR"
+  ],
+  "register_size": 4,
+  "big_endian": false,
+  "binary_path": "/home/localadmin/src/qira/tests/fixtures/bin/arm/loop",
+  "binary_sha1": "237035917bb2ee93b25c331f6eafa527324a9fe5",
+  "parent_id": -1,
+  "start_clnum": 0,
+  "qemu_version": "11.1.2",
+  "os": "linux"
+}

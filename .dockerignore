@@ -9,6 +9,11 @@
 *.egg-info
 build
 dist
+.hypothesis
+.benchmarks
+# the editable qiradb build of the host checkout (the image builds its own wheel)
+qiradb/build
+qiradb/src/qiradb/*.so
 # local captures and build output
 samples
 tests_auto/binary-autogen

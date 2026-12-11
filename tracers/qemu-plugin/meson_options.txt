@@ -1,0 +1,6 @@
+option(
+  'qemu_plugin_include',
+  type : 'string',
+  value : '',
+  description : 'Directory holding qemu-plugin.h (defaults to $QEMU_PLUGIN_INCLUDE).',
+)

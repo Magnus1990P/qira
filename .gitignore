@@ -61,3 +61,6 @@ devenv.local.yaml
 
 # mkdocs build output (docs-author agent)
 site/
+# Hypothesis example database, pytest-benchmark default storage
+.hypothesis/
+.benchmarks/

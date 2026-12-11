@@ -1,2 +1,8 @@
 400000-400724 0 /home/localadmin/src/qira/tests/fixtures/bin/loop
 600e10-601040 e10 /home/localadmin/src/qira/tests/fixtures/bin/loop
+7f7a7de87000-7f7a7de9a9a7 0 /etc/ld.so.cache
+7f7a6fe0c000-7f7a6ffffe50 0 /lib/x86_64-linux-gnu/libc.so.6
+7f7a6fe34000-7f7a6ff97000 28000 /lib/x86_64-linux-gnu/libc.so.6
+7f7a6ff97000-7f7a6ffed000 18b000 /lib/x86_64-linux-gnu/libc.so.6
+7f7a6ffed000-7f7a6fff3000 1e0000 /lib/x86_64-linux-gnu/libc.so.6
+7f7a7c8f0310-7f7a7c8f1000 0 /tmp/claude-1000/golden_cap/0_env

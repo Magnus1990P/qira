@@ -32,6 +32,15 @@ def _default_dir(name: str, environ: dict[str, str]) -> str:
   return os.path.join(_data_dir(environ), name)
 
 
+def _default_plugin(tracer_dir: str) -> str:
+  """``libqira.so``: the meson ``build/`` output in a checkout, else the installed copy."""
+  pdir = os.path.join(tracer_dir, "qemu-plugin")
+  built = os.path.join(pdir, "build", "libqira.so")
+  if os.path.exists(built):
+    return built
+  return os.path.join(pdir, "libqira.so")
+
+
 @dataclass(frozen=True)
 class QiraConfig:
   """Immutable QIRA settings (paths, ports, flags)."""
@@ -56,9 +65,7 @@ class QiraConfig:
       trace_file_base=_dir(env.get("QIRA_TRACE_DIR") or default_trace),
       asm_file=env.get("QIRA_ASM_FILE") or "/tmp/qira_asm",
       tracer_dir=tracer_dir,
-      qemu_plugin=(
-        env.get("QIRA_QEMU_PLUGIN") or os.path.join(tracer_dir, "qemu-plugin", "libqira.so")
-      ),
+      qemu_plugin=(env.get("QIRA_QEMU_PLUGIN") or _default_plugin(tracer_dir)),
       libs_dir=_dir(env.get("QIRA_LIBS_DIR") or _default_dir("libs", env)),
       static_cache_dir=_dir(env.get("QIRA_STATIC_CACHE_DIR") or "/tmp/qira_static_cache/"),
       trace_libraries=_env_bool(env.get("QIRA_TRACE_LIBRARIES")),

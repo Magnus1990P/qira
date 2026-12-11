@@ -166,8 +166,10 @@ def test_flush_caches_missing_paths(tmp_path, monkeypatch):
 
 
 def test_default_tracer_dir():
-  # a checkout: next to middleware/
-  assert qira_config.TRACER_DIR == os.path.join(qira_config.BASEDIR, "tracers", "")
+  # a checkout: next to middleware/. Only when QIRA_TRACER_DIR does not override it
+  # (the Docker image sets it to /opt/qira/tracers).
+  if "QIRA_TRACER_DIR" not in os.environ:
+    assert qira_config.TRACER_DIR == os.path.join(qira_config.BASEDIR, "tracers", "")
   assert qira_config.default_dir("libs", "/src/qira/middleware", {}) == "/src/qira/libs"
   # an installed copy: the per-user data folder
   site = "/home/u/.local/share/uv/tools/qira/lib/python3.13/site-packages/qira"

@@ -1,5 +1,7 @@
 import os
+import shutil
 import struct
+import subprocess
 import time
 
 import pytest
@@ -11,6 +13,49 @@ FIXTURES = os.path.join(TESTS, "fixtures")
 LOOP = os.path.join(FIXTURES, "bin", "loop")  # x86-64 ELF
 HELLO_TRACE = os.path.join(FIXTURES, "bin", "hello_trace")  # i386 change log
 LEGACY = os.path.join(REPO, "samples", "legacy")  # local only, see UPGRADE.md
+
+# per-arch "loop" ELFs cross-built with zig (tests/fixtures/src/build.sh); see the Task 12 report.
+ARCH_BINS = {
+  a: os.path.join(FIXTURES, "bin", a, "loop")
+  for a in ("x86_64", "i386", "arm", "aarch64", "mips", "mipsel", "ppc", "riscv64")
+}
+
+_PLUGIN_SRC = os.path.join(REPO, "tracers", "qemu-plugin")
+_PLUGIN_BUILD = os.path.join(_PLUGIN_SRC, "build")
+
+
+def build_plugin():
+  """Return the built ``libqira.so`` path, building it with meson if needed, else None.
+
+  Used by the functional tracer tests so a fresh checkout does not need a manual build step.
+  Returns None (the caller skips) when meson, ninja or qemu-plugin.h are unavailable.
+  """
+  built = os.path.join(_PLUGIN_BUILD, "libqira.so")
+  if os.path.exists(built):
+    return built
+  if shutil.which("meson") is None or shutil.which("ninja") is None:
+    return None
+  inc = os.environ.get("QEMU_PLUGIN_INCLUDE", "")
+  setup = ["meson", "setup", _PLUGIN_BUILD, _PLUGIN_SRC]
+  if inc:
+    setup.append("-Dqemu_plugin_include=%s" % inc)
+  try:
+    if not os.path.exists(os.path.join(_PLUGIN_BUILD, "build.ninja")):
+      subprocess.run(setup, check=True, capture_output=True)
+    subprocess.run(["meson", "compile", "-C", _PLUGIN_BUILD], check=True, capture_output=True)
+  except (OSError, subprocess.SubprocessError):
+    return None
+  return built if os.path.exists(built) else None
+
+
+@pytest.fixture(scope="session")
+def plugin_so():
+  """Session-scoped: the built plugin, or skip the test if it cannot be built."""
+  so = build_plugin()
+  if so is None:
+    pytest.skip("libqira.so not built (run: meson setup/compile in tracers/qemu-plugin)")
+  return so
+
 
 V, W, M, S = qira_log.IS_VALID, qira_log.IS_WRITE, qira_log.IS_MEM, qira_log.IS_START
 REGSIZE = 8  # x86-64: change address of register i is i*8 (arch.X64REGS)
