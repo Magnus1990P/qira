@@ -14,5 +14,5 @@ The reference is generated from the docstrings (Google style) of the modern code
 `qira.server` gets a page when it lands (Stage 2). The legacy backend (`qira.legacy`:
 `middleware/`, `static2/`, `web/`) is not documented: Task 6 removes it.
 
-Build the site with `uv sync --group docs && uv run --group docs mkdocs build` (output in
-`site/`).
+Build the site with `uv run --group docs zensical build --strict` (config `zensical.toml`, output
+in `site/`); preview it with `uv run --group docs zensical serve`.

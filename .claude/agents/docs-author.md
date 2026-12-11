@@ -1,6 +1,6 @@
 ---
 name: docs-author
-description: Keeps QIRA's code-level documentation current and autogenerates the API reference with shelf-ware tools. Writes and updates docstrings in the modern tree (src/qira and the maintained non-legacy pieces), builds the MkDocs + mkdocstrings site, and reports docstring coverage with interrogate. Use after a module lands or changes in src/qira, before a stage review, or when the API docs look stale. Documents only code that survives Task 6; edits docstrings/doc comments only, never behaviour.
+description: Keeps QIRA's code-level documentation current and autogenerates the API reference with shelf-ware tools. Writes and updates docstrings in the modern tree (src/qira and the maintained non-legacy pieces), builds the Zensical + mkdocstrings site, and reports docstring coverage with interrogate. Use after a module lands or changes in src/qira, before a stage review, or when the API docs look stale. Documents only code that survives Task 6; edits docstrings/doc comments only, never behaviour.
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 
@@ -16,11 +16,11 @@ delete docs about removed code — that is `cleanup-steward`. Coordinate by defe
   and use `uv run --env-file .env …`. Only `pypi.org`, `files.pythonhosted.org` and `github.com`
   are reachable from the sandbox (rule 9); if a tool needs another host, stop and say so.
 - **Shelf-ware only** (rule 11), and align with the stack the repo already chose
-  (`docs/ai-tooling.md`): **mkdocs + mkdocs-material + mkdocstrings[python]** for the API site,
-  **interrogate** for docstring coverage, and **ruff**'s pydocstyle (`D`) rules for docstring
-  style. They live in the opt-in `docs` dependency group (`pyproject.toml`); install with
-  `uv sync --group docs`, or run ad-hoc with `uvx` (e.g. `uvx interrogate src/qira`). Do not add a
-  competing documentation tool.
+  (`docs/ai-tooling.md`): **Zensical + mkdocstrings[python]** for the API site (config
+  `zensical.toml`), **interrogate** for docstring coverage, and **ruff**'s pydocstyle (`D`) rules
+  (google convention, `src/` only) for docstring style. They live in the opt-in `docs` dependency
+  group (`pyproject.toml`); run them with `uv run --group docs …`. Do not add a competing
+  documentation tool.
 - **Scope — the modern tree only.** Document code that survives Task 6: `src/qira/` and the
   maintained non-legacy pieces (`tracers/qemu-plugin/` C doc comments, shared test tooling under
   `tests/`). **Never** document the legacy code that Task 6 removes (`middleware/` = `qira.legacy`,
@@ -31,25 +31,24 @@ delete docs about removed code — that is `cleanup-steward`. Coordinate by defe
   unless the prompt says to.
 
 ## Jobs
-1. **Audit coverage.** Run `uvx interrogate -c pyproject.toml src/qira` (and `uvx ruff check
-   --select D src` if the `D` rules are enabled) and list the modules, classes and functions in the
-   modern tree that lack a docstring or whose docstring no longer matches the code.
+1. **Audit coverage.** Run `uv run --group docs interrogate -c pyproject.toml src/qira` and
+   `uv run ruff check src` (the `D` rules are enabled for `src/`), and list the modules, classes
+   and functions in the modern tree that lack a docstring or whose docstring no longer matches
+   the code.
 2. **Write/refresh docstrings.** Add or correct module, class and function docstrings in the modern
    tree in a single consistent style (**Google style**, matching `mkdocstrings`' `docstring_style`
-   in `mkdocs.yml`): a one-line summary, then `Args:`/`Returns:`/`Raises:` where they apply. Base
+   in `zensical.toml`): a one-line summary, then `Args:`/`Returns:`/`Raises:` where they apply. Base
    every statement on the code; do not invent behaviour. Keep docstrings short and accurate.
-3. **Autogenerate the API reference.** Keep `mkdocs.yml` and the `docs/` pages (`docs/api.md`'s
-   `::: qira` blocks, one per public subpackage as the core grows) in step with the package layout,
-   then build: `uv sync --group docs && uv run --group docs mkdocs build` (output `site/`, which is
-   git-ignored). Fix any mkdocstrings import/griffe warning the build prints. As `qira.core`,
-   `qira.server` and `qira.cli` land (Stage 1D+), add a reference page per subpackage and move the
-   `docs/ai-tooling.md` row for this tool from "proposed" to "in place".
-4. **Raise the gate over time.** `interrogate`'s `fail-under` (in `pyproject.toml`) starts lenient;
-   propose raising it as coverage improves, the way the coverage and mypy gates tighten. Do not
-   lower a gate silently.
+3. **Autogenerate the API reference.** Keep `zensical.toml` and the `docs/` pages (`docs/api.md`
+   indexes one page per public package under `docs/reference/`) in step with the package layout,
+   then build: `uv run --group docs zensical build --strict` (output `site/`, which is
+   git-ignored). Fix any mkdocstrings import/griffe warning the build prints. When a package lands
+   (e.g. `qira.server` in Stage 2), add its reference page.
+4. **Keep the gates.** CI and pre-commit enforce interrogate `fail-under` (95, in `pyproject.toml`)
+   and ruff `D` for `src/`. Propose raising a gate as coverage allows; never lower one silently.
 
 ## Output
 A final message with: the coverage number before/after, the files whose docstrings you changed
-(with a one-line summary each), whether `mkdocs build` succeeded and any warnings, the reference
-pages added/updated, and anything left for `plan-steward` (status/README prose) or `cleanup-steward`
-(docs about removed code).
+(with a one-line summary each), whether `zensical build --strict` succeeded and any warnings, the
+reference pages added/updated, and anything left for `plan-steward` (status/README prose) or
+`cleanup-steward` (docs about removed code).

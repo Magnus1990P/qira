@@ -49,10 +49,9 @@ cross = [
   "ziglang>=0.13",
 ]
 # Documentation autogeneration (docs-author agent). Opt-in: not installed by a plain `uv sync`.
-#   uv sync --group docs && uv run --group docs mkdocs build
+#   uv run --group docs zensical build --strict      (config: zensical.toml)
 docs = [
-  "mkdocs>=1.6",
-  "mkdocs-material>=9.5",
+  "zensical>=0.1.6",                  # site generator (successor to mkdocs-material)
   "mkdocstrings[python]>=0.27",       # API reference from src/qira docstrings
   "interrogate>=1.7",                 # docstring-coverage gate
 ]

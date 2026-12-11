@@ -136,9 +136,7 @@ threads as in UPGRADE.md 1E.
       (After: 2).
 - [ ] Publish the Python package to PyPI and the Docker image to GHCR (After: 3).
 - [ ] Documentation site with tutorials and the REST reference generated from OpenAPI (After: 2).
-      The Python API reference exists (`docs/api.md`, mkdocs-material + mkdocstrings). mkdocs-material
-      reaches end of life on 2027-05-05; move to its successor Zensical (or another maintained
-      generator) before then (UPGRADE.md I15).
+      The Python API reference exists (`docs/api.md`, Zensical + mkdocstrings, `zensical.toml`).
 
 ## UX
 
