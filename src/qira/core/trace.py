@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from qira.core import analysis as _analysis
 from qira.core import db as _db
+from qira.core import log as _log
 from qira.core.arch import Arch
 from qira.core.models import Syscall
 
@@ -50,6 +51,22 @@ class TraceStore:
 
   def exists(self, run_id: int) -> bool:
     return os.path.exists(self.log_path(run_id))
+
+  def header(self, run_id: int) -> _log.LogHeader:
+    """The log header of trace ``run_id`` (fork lineage: ``parent_id``, ``first_clnum``)."""
+    with open(self.log_path(run_id), "rb") as f:
+      return _log.read_header(f)
+
+  def forks_of(self, run_id: int) -> list[int]:
+    """The traces forked directly from ``run_id`` (guest ``fork()`` or fork-at-clnum)."""
+    out: list[int] = []
+    for rid in self.runs():
+      try:
+        if rid != run_id and self.header(rid).parent_id == run_id:
+          out.append(rid)
+      except (OSError, ValueError):
+        continue
+    return out
 
   def runs(self) -> list[int]:
     """The numbered trace ids present, sorted (``0``, ``1``, …; sidecars ignored)."""
@@ -150,8 +167,10 @@ class Trace:
     """
     if self.static is None:
       return
-    forkbase = self._forkbase()
-    base_path = self.store.base_path(forkbase)
+    # a plugin fork (Task 15) has a complete _base of its own; legacy forks only had the root's
+    base_path = self.store.base_path(self.run_id)
+    if not os.path.exists(base_path):
+      base_path = self.store.base_path(self._forkbase())
     if not os.path.exists(base_path):
       return
     with open(base_path, errors="replace") as f:

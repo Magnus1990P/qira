@@ -49,6 +49,55 @@ def trace(binary: str, args: tuple[str, ...], trace_dir: str | None, asm_file: s
     "meta: arch=%s regs=%d qemu=%s sha1=%s"
     % (meta.arch, meta.register_count, meta.qemu_version, meta.binary_sha1[:12])
   )
+  for fid in result.forks:
+    click.echo("trace %d: forked child process" % fid)
+
+
+def _parse_assignments(values: tuple[str, ...], what: str) -> list[tuple[str, str]]:
+  out = []
+  for v in values:
+    key, sep, val = v.partition("=")
+    if not sep or not key or not val:
+      raise click.BadParameter("expected %s=VALUE, got %r" % (what, v))
+    out.append((key, val))
+  return out
+
+
+@cli.command()
+@click.argument("run_id", type=int)
+@click.argument("clnum", type=int)
+@click.option(
+  "--reg", "regs", multiple=True, metavar="NAME=VALUE", help="set a register (int, 0x ok)"
+)
+@click.option(
+  "--mem", "mems", multiple=True, metavar="ADDR=HEX", help="write bytes, e.g. 0x601040=41424344"
+)
+@click.option("--trace-dir", type=click.Path(file_okay=False), help="where the traces live")
+def fork(
+  run_id: int, clnum: int, regs: tuple[str, ...], mems: tuple[str, ...], trace_dir: str | None
+) -> None:
+  """Fork trace RUN_ID at CLNUM: replay it up to there, apply the edits, run on live.
+
+  The program's reads before CLNUM are replayed from the trace; reads after it use stdin.
+  """
+  from qira.core.tracers.qemu_plugin import ForkError
+
+  try:
+    registers = {k: int(v, 0) for k, v in _parse_assignments(regs, "NAME")}
+    memory = {int(k, 0): bytes.fromhex(v) for k, v in _parse_assignments(mems, "ADDR")}
+  except ValueError as e:
+    raise click.BadParameter(str(e)) from e
+  backend = QemuPluginBackend(_config_with_overrides(trace_dir))
+  try:
+    result = backend.fork_at(run_id, clnum, registers=registers, memory=memory, stdin=None)
+  except ForkError as e:
+    raise click.ClickException(str(e)) from e
+  click.echo(
+    "trace %d: fork of trace %d at clnum %d, written to %s"
+    % (result.run_id, run_id, clnum, result.log_path)
+  )
+  for fid in result.forks:
+    click.echo("trace %d: forked child process" % fid)
 
 
 @cli.command()
