@@ -104,9 +104,9 @@ run, and the assertions do not depend on it.
 
 ## Open questions for the user
 
-1. **Format 2 for every plugin trace.** A one-thread program also gets `format_version` 2, one
-   tidmap pair and two lifecycle events. The alternative is to write format 2 only when a second
-   thread appears, but readers would then need both paths for the same tracer. I kept it uniform.
+1. **Format 2 for every plugin trace.** *Decided (user): keep format 2 for every trace.* A
+   one-thread program also gets `format_version` 2, one tidmap pair and two lifecycle events, so
+   readers have one path per tracer.
 2. **Thread-aware legacy UI?** Not planned (Stage 3 builds the lanes and thread selector). Until
    then, multithreaded traces in the legacy UI show the process view.
 
