@@ -48,15 +48,6 @@ def build_plugin():
   return built if os.path.exists(built) else None
 
 
-@pytest.fixture(scope="session")
-def plugin_so():
-  """Session-scoped: the built plugin, or skip the test if it cannot be built."""
-  so = build_plugin()
-  if so is None:
-    pytest.skip("libqira.so not built (run: meson setup/compile in tracers/qemu-plugin)")
-  return so
-
-
 V, W, M, S = qira_log.IS_VALID, qira_log.IS_WRITE, qira_log.IS_MEM, qira_log.IS_START
 REGSIZE = 8  # x86-64: change address of register i is i*8 (arch.X64REGS)
 RSP, RBP, RIP = 4 * REGSIZE, 5 * REGSIZE, 16 * REGSIZE
