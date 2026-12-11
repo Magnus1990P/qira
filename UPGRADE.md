@@ -13,7 +13,7 @@ replacements exist). The work is done in this order; each step must leave the pr
 | 1 | Task 5 | Minimal QEMU plugin tracer (x86_64) — **done** | Task 3 |
 | 2 | Task 2 | Compare the plugin's traces with the legacy capture — **done** | Task 5 |
 | 3 | Stage 0 | Baseline, golden traces, repo hygiene, CI (Tasks 8–9) — **done** | — |
-| 4 | Stage 1 | **Core** for Linux: full QEMU plugin tracer (1A), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) — **done** (Tasks 10–16; Task 16 not merged yet; 1A has no legacy throughput figure). The Windows part (1B) is **deferred**: order 12 | 0 |
+| 4 | Stage 1 | **Core** for Linux: full QEMU plugin tracer (1A), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) — **done** (Tasks 10–16; 1A has no legacy throughput figure). The Windows part (1B) is **deferred**: order 12 | 0 |
 | 5 | Stage 2 (server) | **Server**: pydantic-settings + click CLI (18), run manager + socat successor (22), REST API (19, 27), WebSocket (20), a temporary Socket.IO adapter that keeps `web/` working (21), the `qira` cut-over (28) | 1 |
 | 6 | Stage 2 (deployment) | **Docker** deploys QIRA and its attached systems (compose, operating guide; Task 23) and the **interactive user-perspective test** (Task 29), then the user runs it (**U1**) | Tasks 28, 23 |
 | 7 | Tasks 7, 25, 26 | Port the remaining Python 2 code that is kept: angr tracer (7), concrete executor on claripy (25), IDA plugin, CTF scripts, autogen (26) | Stage 2 (Task 28) |
@@ -35,9 +35,9 @@ modernization of qiradb, debugger integrations, other tracers and reverse-engine
 are listed in [TODO.md](TODO.md).
 
 Tasks are listed in the [Task queue](#task-queue-debian-13-track); stages have their own sections
-(§2–§7). Tasks 1–3, 5 and 8–15 are done and merged; Task 16 is done but not merged yet.
+(§2–§7). Tasks 1–3, 5 and 8–16 are done and merged; Task 18 is done on its branch.
 **Stage 0 and Stage 1 (Linux) are complete.** The user decided on 2026-12-11 to finish QIRA on
-Linux first: **Stage 2** is next, starting with **Task 18**; Windows (Stage 1B, Tasks 17 and 24) is
+Linux first: **Stage 2** is under way (Task 18 done, **Task 22** next); Windows (Stage 1B, Tasks 17 and 24) is
 deferred.
 
 ---
@@ -46,8 +46,8 @@ deferred.
 
 ### Done so far
 
-All merged into `develop` unless a row says **(not merged yet)**: those are on `chore/docs-update`
-(the user merges it). Details and verification are in the task reports.
+All merged into `develop` (`chore/docs-update` on 2026-12-11) except Task 18, which is on
+`feature/server-config-cli`. Details and verification are in the task reports.
 
 | What | Branch | Result |
 |------|--------|--------|
@@ -76,34 +76,34 @@ All merged into `develop` unless a row says **(not merged yet)**: those are on `
 | IDA-bridge WS host fix | `fix/ida-ws-host` | `web/client/ida.js` derived the IDA socket from `ws://localhost:3003`, so the bridge failed when the UI was viewed on any other host (I11); it now uses `window.location.hostname`. |
 | Task 14: core package — rest (Stage 1D) | `feature/core-rest` | `core/binary.py` (`identify` → `BinaryInfo`; ELF via `core.arch`, PE/Mach-O via **LIEF**), the `core/static/` package (Python 3 / capstone 5 port of `static2`, `Arch`-driven, JSON name cache, no BAP/pickle), `core/analysis.py` (the five kept analyses as pure functions), and `core/program.py` + `core/trace.py` + `TraceStore` — **no constructor threads**, no `/tmp/qira_binary` symlink, no `tregs`; the `qira_asm_file` ordering bug is designed out. `qira info`/`qira show` CLI. A REPL opens a trace through `qira.core` and gets registers/memory/instructions/syscalls, checked against `golden/loop/queries.json`. [Report](docs/tasks/14-core-rest.md). |
 | Task 15: fork/replay (Stage 1A) | `feature/tracer-fork` | **Fork-at-clnum** works again on the plugin: a deterministic re-run (`setarch -R` + a `-seed`, argv/env/cwd recorded in `meta.json`) whose syscalls are answered from the parent's new `<id>_replay` record through QEMU's syscall filter until the fork point; `<child>_mods` is applied there with the register/memory write APIs. A guest `fork()` gives the child process its own trace (`parent_id` in the header). `exit_group` and more kernel writes (`readv`, time, `wait4`, …) are recorded. `QemuPluginBackend.fork_at`, `qira-core fork RUN CLNUM --reg/--mem`. Instruction-level nondeterminism (`rdtsc`) is not replayed. [Report](docs/tasks/15-tracer-fork.md). |
-| Task 16: multithreaded programs (Stage 1E) **(not merged yet)** | `feature/threads` | The plugin keeps per-thread state in a per-vCPU scoreboard and serializes record writes under one lock; every record carries its own thread's clnum (so a threaded log has late, out-of-order records). New sidecars `<id>_tidmap` (thread per clnum) and `<id>_threads.jsonl` (spawn/fork/exit); `meta.json` `format_version` 2. qiradb: per-thread register history, `fetch_tid`, `get_threads`, `tid` filters, late records indexed by clnum (+ conformance). Core: `ThreadInfo`, `Trace.threads()`, `tid` on queries and `analyse`, per-thread `R` records. A guest fork child now copies exactly the history up to the fork. API/UI parts are Stages 2/3. [Report](docs/tasks/16-threads.md). |
+| Task 16: multithreaded programs (Stage 1E) | `feature/threads` | The plugin keeps per-thread state in a per-vCPU scoreboard and serializes record writes under one lock; every record carries its own thread's clnum (so a threaded log has late, out-of-order records). New sidecars `<id>_tidmap` (thread per clnum) and `<id>_threads.jsonl` (spawn/fork/exit); `meta.json` `format_version` 2. qiradb: per-thread register history, `fetch_tid`, `get_threads`, `tid` filters, late records indexed by clnum (+ conformance). Core: `ThreadInfo`, `Trace.threads()`, `tid` on queries and `analyse`, per-thread `R` records. A guest fork child now copies exactly the history up to the fork. API/UI parts are Stages 2/3. [Report](docs/tasks/16-threads.md). |
+| Task 18: settings + CLI package (Stage 2) | `feature/server-config-cli` | `qira.config.Settings` (pydantic-settings, flat, frozen) replaces `QiraConfig`; precedence option > environment > `.env` > default; every A3 name kept (`QIRA_STATIC_CACHE_DIR` → `cache_dir`, `QIRA_WEB_PORT` → `port`); server fields `host` (IP), `port`, `socat_port` (+`fork_port`), `with_static`, `cors_origins`, `log_level`, `max_runs`. `src/qira/cli/` package (`qira.cli.main:main`) with `--env-file`, `config show [--json]` (value + source) and `clean` (replaces `--flush-cache`). [Report](docs/tasks/18-server-config-cli.md). |
 | Dependabot | `chore/dependabot` | `.github/dependabot.yml`: weekly version-update PRs against `develop` for uv (the workspace `uv.lock`), docker (`docker/`), github-actions and pre-commit. GitHub reads it from the default branch, so it takes effect once merged into `master`. |
-| Minimal trace environment **(not merged yet)** | `feature/trace-env` | The user's decision on the Task 15 question: a traced program gets only the system's variables (`core/tracers/guest_env.py`: `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), plus the names in `QIRA_TRACE_ENV` and `qira-core trace --env NAME=VALUE`, so shell secrets never reach `meta.json` or `_env` (A10). [Task 15 report, question 1](docs/tasks/15-tracer-fork.md#open-questions-for-the-user). |
-| Cleanup and docs **(not merged yet)** | `chore/docs-update` | Dropped the orphan PhantomJS script `tests/load_page.js` and the unused `plugin_so` fixture; fixed stale notes in `.env.example`, `qiradb/README.md` and the golden-fixture README; docstrings in `src/qira` at 100% (interrogate) and one API reference page per package (`docs/api.md` → `docs/reference/*.md`). The user approved the docstring gates (interrogate `fail-under` 95, ruff `D` with the google convention for `src/`, in CI and pre-commit) and the move from mkdocs-material to **Zensical** (`zensical.toml`; `uv run --group docs zensical build --strict`), which fixes I15. |
+| Minimal trace environment | `feature/trace-env` | The user's decision on the Task 15 question: a traced program gets only the system's variables (`core/tracers/guest_env.py`: `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), plus the names in `QIRA_TRACE_ENV` and `qira-core trace --env NAME=VALUE`, so shell secrets never reach `meta.json` or `_env` (A10). [Task 15 report, question 1](docs/tasks/15-tracer-fork.md#open-questions-for-the-user). |
+| Cleanup and docs | `chore/docs-update` | Dropped the orphan PhantomJS script `tests/load_page.js` and the unused `plugin_so` fixture; fixed stale notes in `.env.example`, `qiradb/README.md` and the golden-fixture README; docstrings in `src/qira` at 100% (interrogate) and one API reference page per package (`docs/api.md` → `docs/reference/*.md`). The user approved the docstring gates (interrogate `fail-under` 95, ruff `D` with the google convention for `src/`, in CI and pre-commit) and the move from mkdocs-material to **Zensical** (`zensical.toml`; `uv run --group docs zensical build --strict`), which fixes I15. |
 
-Tests (on `chore/docs-update`): `uv run --env-file .env pytest -q --benchmark-disable` → **290
+Tests: `uv run --env-file .env pytest -q` → **338
 passed** (`tests/` and `qiradb/tests/`; 1 `ui`). Build the plugin in the devenv shell with
 `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
 `./qira` traces live with the plugin on every arch that has a layout (i386, x86_64, arm, aarch64,
 mips, mipsel, ppc, riscv64; Task 12), but forking through its server does not work. The new core traces with
 `qira-core trace BINARY`, forks with `qira-core fork RUN CLNUM`, identifies and inspects with
-`qira-core info`/`show`, and opens a trace for queries and analyses (including per-thread ones)
+`qira-core info`/`show`, shows its settings with `qira-core config show`, and opens a trace for queries and analyses (including per-thread ones)
 through `qira.core` (`Program`/`Trace`).
 
 ### What is next
 
 The order is the table at the top of this file. Done: Tasks 1–3, 5, **Stage 0** (8–9) and
 **Stage 1 for Linux** (Tasks 10–16: core foundation, x86_64 fidelity 11 + 11b, multi-arch tracer,
-qiradb wheel + conformance, core package, fork/replay, threads). Task 16, the minimal trace
-environment and the docs cleanup are on `chore/docs-update`, **not merged into `develop` yet**.
+qiradb wheel + conformance, core package, fork/replay, threads), all merged into `develop`.
 The Docker stages (Task 13's `qiradb-build`, Task 12's widened `QEMU_TARGETS`/Meson build) still
 have to be built by the user.
 
 **Linux first** (the user's decision of 2026-12-11): finish QIRA on Linux before other functions.
 Windows under Wine (Tasks 17 and 24) is deferred to the end of the queue. Next:
 
-1. **Merge `chore/docs-update` into `develop`** (user). Task 18 needs it.
-2. **Stage 2, server:** Task 18 (settings + CLI package) → 22 (run manager, socat successor, the
+1. ~~Merge `chore/docs-update` into `develop`~~ (done by the user on 2026-12-11).
+2. **Stage 2, server:** ~~Task 18 (settings + CLI package)~~ (done) → 22 (run manager, socat successor, the
    `interact` fixture) → 19 (REST read API) → 27 (REST actions) → 20 (WebSocket) → 21 (Socket.IO
    adapter for `web/`) → 28 (`qira` cut-over to the new server).
 3. **Stage 2, deployment:** Task 23 (Docker compose deployment and `docs/deploy.md`; the user
@@ -156,6 +156,7 @@ I1 (tracers hardcoding `/tmp/qira_logs/` and `/tmp/qira_asm`) is gone since the 
 | I13 | A `PytestUnhandledThreadExceptionWarning` shows up in the suite: an exception in a thread that a test started is swallowed. | A test can pass while its background thread failed. | Open: find the test and make the thread's error fail it (or join the thread); no task yet. |
 | I14 | `tests/compare_traces.py` and `tests/conftest.py` still import `qira.legacy` (`qira_log`, `qira_config`). | Task 6 cannot delete `middleware/` until they move to `qira.core.log` and `qira.config`. | Task 6 (step 0, see its section). |
 | I16 | The legacy `web/` UI has no control that creates a fork: no code in `web/client` emits `forkat`, `doslice` or `doanalysis` (only the server handles them), and it emits `navigateiaddr`, which the legacy server does not handle. | Until Stage 3, a fork is made with `qira-core fork`/`qira fork` or the REST API (Task 27) and then shows up in the UI; the interactive test (Task 29) says so. | Task 21 (handlers, `navigateiaddr`), Task 29 (procedure), Task 31 (fork menu in the new UI). |
+| I17 | `ruff format --check src tests qiradb` (the CI lint step) already fails on `develop`: `src/qira/core/arch.py` (hand-aligned register tables) and `qiradb/src/qiradb/qiradb.pyi`. Found in Task 18. | The CI lint job is red regardless of the branch; a blanket `ruff format` would explode the register tables. | Open: `# fmt: off`/`# fmt: on` around the tables in `arch.py` and format the `.pyi`, as one small commit. |
 
 ### Assumptions
 
@@ -256,8 +257,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 
 | # | Task | Branch | Needs in `develop` | Needs from the user first |
 |---|------|--------|--------------------|---------------------------|
-| 16 | [x] Stage 1E multithreaded programs: per-vCPU plugin, `_threads.jsonl`/`_tidmap`, per-thread qiradb, core `ThreadInfo` ([report](docs/tasks/16-threads.md)) **(not merged yet)** | `feature/threads` | Tasks 11, 13, 14 | Merge `chore/docs-update` (it contains `feature/threads` and `feature/trace-env`) into `develop` |
-| 18 | [ ] Stage 2 settings + CLI package: pydantic-settings `Settings` replacing `QiraConfig` (A3 names kept), `src/qira/cli/`, `qira-core clean`/`config show` | `feature/server-config-cli` | Task 16, `feature/trace-env` (both via `chore/docs-update`) | Merge `chore/docs-update` into `develop` |
+| 18 | [x] Stage 2 settings + CLI package: pydantic-settings `Settings` replacing `QiraConfig` (A3 names kept), `src/qira/cli/`, `qira-core clean`/`config show` ([report](docs/tasks/18-server-config-cli.md)) | `feature/server-config-cli` | Task 16, `feature/trace-env` | — |
 | 22 | [ ] Stage 2 run manager + network services: async runs with stdin/stdout, `core/runs.py`, asyncio socat server (socat + fork port), `qira-core trace --server`, the `interact` fixture | `feature/server-socat` | Tasks 15, 18 | — |
 | 19 | [ ] Stage 2 REST API part 1: FastAPI `create_app`, `/api/v1` read endpoints (+ `threads`, `tid`), OpenAPI; never serves `env` (A10) | `feature/server-rest` | Tasks 16, 18 | — |
 | 27 | [ ] Stage 2 REST API part 2: `POST /runs`, fork, delete, navigate, slice, analysis, static endpoints | `feature/server-rest-actions` | Tasks 19, 22 | — |
@@ -383,17 +383,10 @@ and the fork port 4011 (rule 6); tests that start a server use these or an ephem
 command or one pytest process (rule 9). `FastAPI`'s `TestClient` runs the app in-process and needs
 no port.
 
-### Task 16 — Stage 1E: multithreaded programs — **done (not merged yet)**
+### Task 18 — Stage 2: settings and the CLI package — **done**
 
-**Branch:** `feature/threads` · **Report:** [`docs/tasks/16-threads.md`](docs/tasks/16-threads.md) · **§3:** 1E
-
-Per-vCPU plugin state with one write lock; records carry their own thread's clnum; `<id>_tidmap` +
-`<id>_threads.jsonl`, `meta.json` `format_version` 2; per-thread qiradb register history,
-`fetch_tid`/`get_threads`/`tid` filters (+ conformance); core `ThreadInfo`, `Trace.threads()`,
-`tid` on queries and analyses. Tested on x86_64 and aarch64 (`tests/fixtures/src/threads.c`).
-It is on `chore/docs-update`; remove this section once that branch is in `develop`.
-
-### Task 18 — Stage 2: settings and the CLI package
+Done on `feature/server-config-cli`; see the [report](docs/tasks/18-server-config-cli.md). The
+settings model is flat (see §4 "Configuration"). The steps below are kept until the branch is merged.
 
 **Branch:** `feature/server-config-cli` · **Report:** `docs/tasks/18-server-config-cli.md` · **§4:** Configuration, CLI
 
@@ -1296,7 +1289,7 @@ with no web stack involved.
 > This section is the **design reference**. The actionable, one-session units are **Tasks 10–17
 > and 24** in the [Task queue](#task-queue-debian-13-track): 1D → Tasks 10 (foundation) + 14 (rest);
 > 1A → Tasks 11 + 11b (x86_64 fidelity) + 12 (multi-arch) + 15 (fork); 1C → Task 13; 1E → Task 16;
-> 1B → Task 17 (spike) + 24 (PE modules, on a go). 1A, 1C, 1D and 1E are done (1E not merged yet;
+> 1B → Task 17 (spike) + 24 (PE modules, on a go). 1A, 1C, 1D and 1E are done (
 > 1A lacks only a legacy-tracer throughput figure, see its "Done when"), so Stage 1 is complete for
 > Linux. **1B is deferred** (the user's decision of 2026-12-11: Linux first).
 
@@ -1460,36 +1453,36 @@ removes the legacy backend and until Stage 3 replaces `web/`.
 
 ### Configuration (`src/qira/config.py`)
 
-`pydantic-settings` `BaseSettings`, env prefix `QIRA_`, `.env` file support, nested delimiter `__`:
+`pydantic-settings` `BaseSettings`, env prefix `QIRA_`, `.env` file support, frozen. Built in
+Task 18 as a **flat** model, one variable per field: the A3 names are flat, and pydantic-settings
+cannot alias a flat variable to a nested field (a nested `tracer:` model would have needed a
+custom settings source). Fields as built:
 
 ```python
-class TracerSettings(BaseModel):
-    qemu_dir: Path = Path("/opt/qira/qemu/bin")
-    plugin_path: Path = Path("/opt/qira/lib/libqira.so")
-    wine_path: Path | None = None
-    ld_prefix: Path | None = None          # replaces fetchlibs.sh / QEMU_LD_PREFIX
-    trace_libraries: bool = False
-
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="QIRA_", env_file=".env", env_nested_delimiter="__")
-    host: str = "127.0.0.1"
-    port: int = 3002
-    socat_port: int = 4000
-    trace_dir: Path = Path("/var/lib/qira/traces")
-    cache_dir: Path = Path("/var/lib/qira/cache")
-    with_static: bool = False
-    cors_origins: list[str] = []
-    log_level: str = "INFO"
-    tracer: TracerSettings = TracerSettings()
+class Settings(BaseSettings):   # src/qira/config.py, abridged
+    trace_dir: Path = Path("/tmp/qira_logs")       # QIRA_TRACE_DIR
+    asm_file: Path = Path("/tmp/qira_asm")         # QIRA_ASM_FILE (while the plugin takes asm=)
+    cache_dir: Path = Path("/tmp/qira_static_cache")  # QIRA_CACHE_DIR or QIRA_STATIC_CACHE_DIR
+    tracer_dir: Path                               # QIRA_TRACER_DIR; checkout tracers/ or XDG
+    qemu_plugin: Path | None                       # QIRA_QEMU_PLUGIN; resolved: .plugin
+    libs_dir: Path                                 # QIRA_LIBS_DIR (fetchlibs.sh; Task 6 decides)
+    trace_libraries: bool = False                  # QIRA_TRACE_LIBRARIES
+    trace_env: tuple[str, ...] = ()                # QIRA_TRACE_ENV, comma-separated (A10)
+    host: IPvAnyAddress = "127.0.0.1"              # QIRA_HOST
+    port: Port = 3002                              # QIRA_PORT or QIRA_WEB_PORT
+    socat_port: int = 4000                         # QIRA_SOCAT_PORT, <= 65534; .fork_port = +1
+    with_static: bool = False                      # QIRA_WITH_STATIC
+    cors_origins: tuple[str, ...] = ()             # QIRA_CORS_ORIGINS, comma-separated
+    log_level: LogLevel = "INFO"                   # QIRA_LOG_LEVEL
+    max_runs: PositiveInt = 4                      # QIRA_MAX_RUNS (Task 22)
 ```
 
-Ship `.env.example` (it exists since Task 1; extend it). Precedence: CLI options > environment >
-`.env` > defaults. Keep the variable names already in use as aliases (assumption A3):
-`QIRA_STATIC_CACHE_DIR` → `cache_dir`, `QIRA_TRACER_DIR` → `tracer.qemu_dir`/`plugin_path`,
-`QIRA_QEMU_PLUGIN` → `tracer.plugin_path`, `QIRA_TRACE_LIBRARIES` → `tracer.trace_libraries`,
-`QIRA_LIBS_DIR` → `tracer.ld_prefix`, `QIRA_TRACE_ENV` → a `trace_env` field (A10); `QIRA_ASM_FILE` goes away with the per-run `<id>_asm`.
+The `/var/lib/qira/...` paths are set by the Docker image (Task 23) through the environment, not
+as code defaults; a Wine path is added when Windows resumes. `.env.example` documents every
+field (a test keeps it complete). Precedence: CLI options > environment > `.env` > defaults;
+`qira-core config show` prints each value and its source.
 
-### CLI (`src/qira/cli/main.py`, click only; today `src/qira/cli.py`, moved by Task 18)
+### CLI (`src/qira/cli/`, click only; the package since Task 18, `qira-core` until Task 28)
 
 ```
 qira run BINARY [ARGS]...   [-s/--server] [--gate-trace ADDR] [--trace-libraries]

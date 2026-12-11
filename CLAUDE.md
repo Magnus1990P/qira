@@ -17,6 +17,10 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
 - Traced programs get a minimal environment (`core/tracers/guest_env.py`): only system variables,
   plus `QIRA_TRACE_ENV` names and `qira-core trace --env`; it is stored in meta.json, so never pass
   the whole shell environment (UPGRADE.md A10).
+- Settings (Task 18): `qira.config.Settings` (pydantic-settings, flat, frozen; option > env > `.env` >
+  default; `qira-core config show` prints values and sources). Pass `Settings` around; never read
+  `QIRA_*` from `os.environ` directly. CLI: package `src/qira/cli/` (one module per command group,
+  registered in `cli/main.py`; build settings with `cli.common.load_settings`).
 - API reference: `docs/api.md` indexes one mkdocstrings page per package in `docs/reference/`;
   add a page when a package lands (e.g. `qira.server`). The site builds with Zensical
   (`zensical.toml`; `uv run --group docs zensical build --strict`); docstring gates: interrogate
