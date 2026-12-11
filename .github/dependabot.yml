@@ -1,0 +1,35 @@
+# Dependabot version updates: weekly, pull requests against develop.
+# GitHub reads this file from the default branch (master), so it takes effect once it is merged
+# there. Security updates ignore target-branch and always go to the default branch.
+version: 2
+updates:
+  # Python: the root uv.lock covers the whole workspace (qira + qiradb).
+  - package-ecosystem: "uv"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    # Always upgrade: raise the minimum in pyproject.toml to the new version, majors included.
+    versioning-strategy: "increase"
+    open-pull-requests-limit: 20
+    commit-message:
+      prefix: "build(deps)"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 20
+    commit-message:
+      prefix: "ci(deps)"
+
+  # rev: pins in .pre-commit-config.yaml (ruff, mypy, hadolint, …).
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 20
+    commit-message:
+      prefix: "build(deps)"
