@@ -25,6 +25,7 @@ from qira.cli import cli
 from qira.config import QiraConfig
 from qira.core import log
 from qira.core.models import TraceMeta
+from qira.core.threads import read_thread_events, read_tidmap
 from qira.core.trace import TraceStore
 from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
@@ -126,6 +127,17 @@ class TestGuestFork:
     assert _first(c, "exit_group", "exit")["args"][0] == 3
     assert _first(p, "exit_group", "exit")["args"][0] == 0
     assert any(s["name"] == "wait4" for s in p) and not any(s["name"] == "wait4" for s in c)
+
+  def test_child_trace_has_its_own_thread(self, tmp_path, parent):
+    # Task 16: the child copies the parent's thread history, then runs as a new thread
+    start = _header(tmp_path, 1).first_clnum
+    [main] = read_thread_events(str(tmp_path / "0_threads.jsonl"))[:1]
+    events = read_thread_events(str(tmp_path / "1_threads.jsonl"))
+    fork = next(e for e in events if e.event == "fork")
+    assert (fork.parent_tid, fork.clnum) == (main.tid, start) and fork.tid != main.tid
+    assert read_tidmap(str(tmp_path / "1_tidmap")) == [(0, main.tid), (start + 1, fork.tid)]
+    assert read_tidmap(str(tmp_path / "0_tidmap")) == [(0, main.tid)]
+    assert [e.tid for e in events if e.event == "exit"] == [fork.tid]
 
 
 # ---- fork-at-clnum ----------------------------------------------------------------------------
