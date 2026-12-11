@@ -17,12 +17,12 @@ ARG BASE=debian:13
 ARG QEMU_TAG=v11.1.3
 # linux-user targets to build; the data-driven plugin tracer supports all of these (Task 12)
 ARG QEMU_TARGETS=x86_64-linux-user,i386-linux-user,arm-linux-user,aarch64-linux-user,mips-linux-user,mipsel-linux-user,ppc-linux-user,riscv64-linux-user
-ARG UV_VERSION=0.13
 # zip timestamps of the qiradb wheel; with the build path mapped away (qiradb/setup.py) the same
 # sources, base image and compiler give a byte-identical wheel
 ARG SOURCE_DATE_EPOCH=1767225600
 
-FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+# uv image: a literal tag, so Dependabot can bump it (.github/dependabot.yml)
+FROM ghcr.io/astral-sh/uv:0.13 AS uv
 
 # ---- upstream QEMU with plugins, and the QIRA plugin ---------------------------------
 FROM ${BASE} AS qemu-build
