@@ -55,6 +55,13 @@ class TraceMeta(BaseModel):
   start_clnum: int = 0
   qemu_version: str | None = None
   os: str = "linux"
+  # How the program was run, so a fork-at-clnum child can re-run it identically (Task 15): the
+  # arguments after the binary, the guest environment and working directory (they decide the
+  # initial stack layout), and the QEMU -seed (AT_RANDOM and the guest's PRNG).
+  argv: list[str] = []
+  env: dict[str, str] | None = None
+  cwd: str | None = None
+  seed: int | None = None
 
   @property
   def register_count(self) -> int:

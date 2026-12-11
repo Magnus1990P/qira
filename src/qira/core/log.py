@@ -15,7 +15,7 @@ marked "not supported".
 from __future__ import annotations
 
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, NamedTuple
 
 # flag bits in the 24-byte change record
 IS_VALID = 0x80000000
@@ -94,6 +94,64 @@ def write_log(path: str, changes: list[Change]) -> None:
     parts.append(_RECORD.pack(address, data, clnum, flags))
   with open(path, "wb") as f:
     f.write(b"".join(parts))
+
+
+class LogHeader(NamedTuple):
+  """Record 0 of a change log (the tracer's ``struct logstate``).
+
+  ``parent_id`` is ``-1`` for a trace that was not forked; for a fork (a guest ``fork()`` or a
+  fork-at-clnum replay) it is the trace it was forked from, and ``first_clnum`` is the clnum the
+  fork started at.
+  """
+
+  change_count: int  # records in the log, the header included
+  max_clnum: int  # the tracer's last clnum
+  is_filtered: int
+  first_clnum: int
+  parent_id: int
+  pid: int
+
+
+_HEADER = struct.Struct("IIIIii")
+
+
+def read_header(f: BinaryIO) -> LogHeader:
+  """Read a log's header record. Raises :class:`ValueError` if the file is too short."""
+  f.seek(0)
+  raw = f.read(_HEADER.size)
+  if len(raw) < _HEADER.size:
+    raise ValueError("not a QIRA change log: header is %d bytes" % len(raw))
+  return LogHeader(*_HEADER.unpack(raw))
+
+
+class ReplayedSyscall(NamedTuple):
+  """One syscall from a ``<id>_replay`` file: its result and the bytes the kernel wrote."""
+
+  clnum: int
+  nr: int
+  ret: int
+  writes: list[tuple[int, bytes]]  # (guest address, bytes), in the order the tracer read them
+
+
+def read_replay(path: str) -> list[ReplayedSyscall]:
+  """Read a ``<id>_replay`` file (Task 15).
+
+  The plugin writes one ``IS_SYSCALL`` record per syscall (``address`` = number, ``data`` =
+  return value as an unsigned 64-bit value) followed by ``IS_MEM|IS_WRITE`` records holding up
+  to 8 kernel-written bytes each, least significant byte first. A fork child replays these until
+  its fork point.
+  """
+  with open(path, "rb") as f:
+    records = read_log(f)
+  out: list[ReplayedSyscall] = []
+  for address, data, clnum, flags in records:
+    if flags & IS_SYSCALL:
+      ret = data - (1 << 64) if data >= 1 << 63 else data
+      out.append(ReplayedSyscall(clnum=clnum, nr=address, ret=ret, writes=[]))
+    elif out and flags & IS_MEM:
+      n = (flags & SIZE_MASK) // 8
+      out[-1].writes.append((address, data.to_bytes(8, "little")[:n]))
+  return out
 
 
 def read_mods(path: str) -> list[Change]:
