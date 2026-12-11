@@ -9,6 +9,13 @@ class Change(TypedDict):
   type: str  # I s S L W R ?
   size: int  # in bits
 
+class ThreadSummary(TypedDict):
+  tid: int
+  first_clnum: int  # start of its first run
+  last_clnum: int  # last clnum it ran
+  instructions: int  # clnums it ran (clnum 0 not counted)
+  switches: int  # runs
+
 class PyTrace:
   def __init__(
     self,
@@ -23,8 +30,18 @@ class PyTrace:
   def did_update(self) -> bool: ...
   def get_pmaps(self) -> dict[int, str]: ...
   def fetch_clnums_by_address_and_type(
-    self, address: int, ttype: str | bytes, start_clnum: int, end_clnum: int, limit: int
+    self,
+    address: int,
+    ttype: str | bytes,
+    start_clnum: int,
+    end_clnum: int,
+    limit: int,
+    tid: int | None = None,
   ) -> list[int]: ...
-  def fetch_registers(self, clnum: int) -> list[int]: ...
+  def fetch_registers(self, clnum: int, tid: int | None = None) -> list[int]: ...
   def fetch_memory(self, clnum: int, address: int, llen: int) -> list[int]: ...
-  def fetch_changes_by_clnum(self, clnum: int, limit: int) -> list[Change]: ...
+  def fetch_changes_by_clnum(
+    self, clnum: int, limit: int, tid: int | None = None
+  ) -> list[Change]: ...
+  def fetch_tid(self, clnum: int) -> int | None: ...
+  def get_threads(self) -> list[ThreadSummary]: ...
