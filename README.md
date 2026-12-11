@@ -88,17 +88,24 @@ Two commands exist until Stage 2 merges them:
     guest `fork()` gets its own trace.
   * `qira-core info BINARY` identifies a binary (ELF, PE, Mach-O); `qira-core show BINARY RUN`
     summarises a trace.
+  * `qira-core config show [--json]` prints the effective settings and where each value came
+    from (option, environment, `.env` or default).
+  * `qira-core clean [--yes]` empties the trace dir and the static cache and truncates the asm
+    file; the directories themselves are kept (they can be mount points). It replaces the legacy
+    `--flush-cache`.
 
 A trace of a multithreaded program records which thread ran each instruction and when threads
 started and exited (`<id>_tidmap`, `<id>_threads.jsonl`); `qira.core` can follow one thread. The
 legacy UI shows the process view only. The Python API is documented in [docs/api.md](docs/api.md)
 (built with Zensical: `uv run --group docs zensical build --strict`).
 
-Settings (environment variables, usually set in `.env`; see `.env.example`):
+Settings (`QIRA_*` environment variables, usually set in `.env`; see `.env.example`). `qira-core`
+reads `./.env` itself (`qira-core --env-file PATH` for another file); a command-line option beats
+the environment, which beats `.env`, which beats the default:
 
 * `QIRA_TRACE_DIR` (default `/tmp/qira_logs/`), `QIRA_ASM_FILE` (`/tmp/qira_asm`): where traces
   and the disassembly go. The plugin takes them as `dir=`/`asm=` arguments.
-* `QIRA_STATIC_CACHE_DIR`: the static analyser's name cache.
+* `QIRA_CACHE_DIR` (or the older `QIRA_STATIC_CACHE_DIR`): the static analyser's name cache.
 * `QIRA_TRACER_DIR`, `QIRA_QEMU_PLUGIN`: overrides for where `qemu/qemu-<arch>` and `libqira.so`
   are found. By default a checkout uses its own `tracers/` (the Meson `build/` output) and an
   installed copy `${XDG_DATA_HOME:-~/.local/share}/qira/tracers/`; `qemu-<arch>` on `PATH` is used
@@ -109,6 +116,11 @@ Settings (environment variables, usually set in `.env`; see `.env.example`):
   `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), because its environment is stored in the trace;
   list more variable names here (comma-separated) to pass them through.
 * `QIRA_LIBS_DIR`: the `libs/` folder from `fetchlibs.sh`; legacy, goes away in Task 6.
+* Server settings, used once the new server lands (Tasks 21, 28): `QIRA_HOST` (an IP address,
+  default `127.0.0.1`), `QIRA_PORT` (3002; `QIRA_WEB_PORT` also works), `QIRA_SOCAT_PORT` (4000;
+  forks use the next port), `QIRA_WITH_STATIC`, `QIRA_CORS_ORIGINS` (comma-separated),
+  `QIRA_LOG_LEVEL`, `QIRA_MAX_RUNS` (concurrent traced runs, default 4). Invalid values (a port
+  out of range, a host that is not an IP address) are rejected with the variable's name.
 
 ## Tests
 
