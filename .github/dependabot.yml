@@ -1,4 +1,5 @@
-# Dependabot version updates: weekly, pull requests against develop.
+# Dependabot version updates: weekly, pull requests against develop, always to the newest
+# release (majors included; nothing is ignored).
 # GitHub reads this file from the default branch (master), so it takes effect once it is merged
 # there. Security updates ignore target-branch and always go to the default branch.
 version: 2
@@ -11,6 +12,18 @@ updates:
       interval: "weekly"
     # Always upgrade: raise the minimum in pyproject.toml to the new version, majors included.
     versioning-strategy: "increase"
+    open-pull-requests-limit: 20
+    commit-message:
+      prefix: "build(deps)"
+
+  # Base images in docker/Dockerfile. Only literal tags are seen: the uv image is pinned there
+  # (ghcr.io/astral-sh/uv:0.13); BASE (debian:13 / ubuntu:26.04) and QEMU_TAG are build args
+  # chosen on purpose and stay manual.
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
     open-pull-requests-limit: 20
     commit-message:
       prefix: "build(deps)"
