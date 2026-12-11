@@ -77,12 +77,12 @@ All merged into `develop` (`chore/docs-update` on 2026-12-11) except Task 18, wh
 | Task 14: core package — rest (Stage 1D) | `feature/core-rest` | `core/binary.py` (`identify` → `BinaryInfo`; ELF via `core.arch`, PE/Mach-O via **LIEF**), the `core/static/` package (Python 3 / capstone 5 port of `static2`, `Arch`-driven, JSON name cache, no BAP/pickle), `core/analysis.py` (the five kept analyses as pure functions), and `core/program.py` + `core/trace.py` + `TraceStore` — **no constructor threads**, no `/tmp/qira_binary` symlink, no `tregs`; the `qira_asm_file` ordering bug is designed out. `qira info`/`qira show` CLI. A REPL opens a trace through `qira.core` and gets registers/memory/instructions/syscalls, checked against `golden/loop/queries.json`. [Report](docs/tasks/14-core-rest.md). |
 | Task 15: fork/replay (Stage 1A) | `feature/tracer-fork` | **Fork-at-clnum** works again on the plugin: a deterministic re-run (`setarch -R` + a `-seed`, argv/env/cwd recorded in `meta.json`) whose syscalls are answered from the parent's new `<id>_replay` record through QEMU's syscall filter until the fork point; `<child>_mods` is applied there with the register/memory write APIs. A guest `fork()` gives the child process its own trace (`parent_id` in the header). `exit_group` and more kernel writes (`readv`, time, `wait4`, …) are recorded. `QemuPluginBackend.fork_at`, `qira-core fork RUN CLNUM --reg/--mem`. Instruction-level nondeterminism (`rdtsc`) is not replayed. [Report](docs/tasks/15-tracer-fork.md). |
 | Task 16: multithreaded programs (Stage 1E) | `feature/threads` | The plugin keeps per-thread state in a per-vCPU scoreboard and serializes record writes under one lock; every record carries its own thread's clnum (so a threaded log has late, out-of-order records). New sidecars `<id>_tidmap` (thread per clnum) and `<id>_threads.jsonl` (spawn/fork/exit); `meta.json` `format_version` 2. qiradb: per-thread register history, `fetch_tid`, `get_threads`, `tid` filters, late records indexed by clnum (+ conformance). Core: `ThreadInfo`, `Trace.threads()`, `tid` on queries and `analyse`, per-thread `R` records. A guest fork child now copies exactly the history up to the fork. API/UI parts are Stages 2/3. [Report](docs/tasks/16-threads.md). |
-| Task 18: settings + CLI package (Stage 2) | `feature/server-config-cli` | `qira.config.Settings` (pydantic-settings, flat, frozen) replaces `QiraConfig`; precedence option > environment > `.env` > default; every A3 name kept (`QIRA_STATIC_CACHE_DIR` → `cache_dir`, `QIRA_WEB_PORT` → `port`); server fields `host` (IP), `port`, `socat_port` (+`fork_port`), `with_static`, `cors_origins`, `log_level`, `max_runs`. `src/qira/cli/` package (`qira.cli.main:main`) with `--env-file`, `config show [--json]` (value + source) and `clean` (replaces `--flush-cache`). [Report](docs/tasks/18-server-config-cli.md). |
+| Task 18: settings + CLI package (Stage 2) | `feature/server-config-cli` | `qira.config.Settings` (pydantic-settings, flat, frozen) replaces `QiraConfig`; precedence option > environment > `.env` > default; every A3 name kept (`QIRA_STATIC_CACHE_DIR` → `cache_dir`, `QIRA_WEB_PORT` → `port`); server fields `host` (IP address or host name), `port`, `socat_port` (+`fork_port`), `with_static`, `cors_origins`, `log_level`, `max_runs`. `src/qira/cli/` package (`qira.cli.main:main`) with `--env-file`, `config show [--json]` (value + source) and `clean` (replaces `--flush-cache`). [Report](docs/tasks/18-server-config-cli.md). |
 | Dependabot | `chore/dependabot` | `.github/dependabot.yml`: weekly version-update PRs against `develop` for uv (the workspace `uv.lock`), docker (`docker/`), github-actions and pre-commit. GitHub reads it from the default branch, so it takes effect once merged into `master`. |
 | Minimal trace environment | `feature/trace-env` | The user's decision on the Task 15 question: a traced program gets only the system's variables (`core/tracers/guest_env.py`: `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), plus the names in `QIRA_TRACE_ENV` and `qira-core trace --env NAME=VALUE`, so shell secrets never reach `meta.json` or `_env` (A10). [Task 15 report, question 1](docs/tasks/15-tracer-fork.md#open-questions-for-the-user). |
 | Cleanup and docs | `chore/docs-update` | Dropped the orphan PhantomJS script `tests/load_page.js` and the unused `plugin_so` fixture; fixed stale notes in `.env.example`, `qiradb/README.md` and the golden-fixture README; docstrings in `src/qira` at 100% (interrogate) and one API reference page per package (`docs/api.md` → `docs/reference/*.md`). The user approved the docstring gates (interrogate `fail-under` 95, ruff `D` with the google convention for `src/`, in CI and pre-commit) and the move from mkdocs-material to **Zensical** (`zensical.toml`; `uv run --group docs zensical build --strict`), which fixes I15. |
 
-Tests: `uv run --env-file .env pytest -q` → **338
+Tests: `uv run --env-file .env pytest -q` → **350
 passed** (`tests/` and `qiradb/tests/`; 1 `ui`). Build the plugin in the devenv shell with
 `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
 `./qira` traces live with the plugin on every arch that has a layout (i386, x86_64, arm, aarch64,
@@ -386,7 +386,7 @@ no port.
 ### Task 18 — Stage 2: settings and the CLI package — **done**
 
 Done on `feature/server-config-cli`; see the [report](docs/tasks/18-server-config-cli.md). The
-settings model is flat (see §4 "Configuration"). The steps below are kept until the branch is merged.
+settings model is flat (see §4 "Configuration"; approved by the user on 2026-12-11). The steps below are kept until the branch is merged.
 
 **Branch:** `feature/server-config-cli` · **Report:** `docs/tasks/18-server-config-cli.md` · **§4:** Configuration, CLI
 
@@ -1454,7 +1454,7 @@ removes the legacy backend and until Stage 3 replaces `web/`.
 ### Configuration (`src/qira/config.py`)
 
 `pydantic-settings` `BaseSettings`, env prefix `QIRA_`, `.env` file support, frozen. Built in
-Task 18 as a **flat** model, one variable per field: the A3 names are flat, and pydantic-settings
+Task 18 as a **flat** model, one variable per field (approved by the user on 2026-12-11): the A3 names are flat, and pydantic-settings
 cannot alias a flat variable to a nested field (a nested `tracer:` model would have needed a
 custom settings source). Fields as built:
 
@@ -1468,7 +1468,7 @@ class Settings(BaseSettings):   # src/qira/config.py, abridged
     libs_dir: Path                                 # QIRA_LIBS_DIR (fetchlibs.sh; Task 6 decides)
     trace_libraries: bool = False                  # QIRA_TRACE_LIBRARIES
     trace_env: tuple[str, ...] = ()                # QIRA_TRACE_ENV, comma-separated (A10)
-    host: IPvAnyAddress = "127.0.0.1"              # QIRA_HOST
+    host: Host = "127.0.0.1"                       # QIRA_HOST: IP address or host name
     port: Port = 3002                              # QIRA_PORT or QIRA_WEB_PORT
     socat_port: int = 4000                         # QIRA_SOCAT_PORT, <= 65534; .fork_port = +1
     with_static: bool = False                      # QIRA_WITH_STATIC
@@ -1493,7 +1493,9 @@ qira clean                  # replaces --flush-cache
 qira config show            # print effective settings
 ```
 
-`ipaddr` validation is replaced by pydantic types (`IPvAnyAddress`, port ranges).
+`ipaddr` validation is replaced by pydantic types: port ranges, and `Host` for `--host`, which
+accepts an IP address or an RFC 1123 host name (the user's decision of 2026-12-11; not resolved
+until the server binds).
 
 ### REST API (`/api/v1`, pydantic request/response models, OpenAPI at `/api/v1/openapi.json`)
 

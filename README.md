@@ -116,11 +116,12 @@ the environment, which beats `.env`, which beats the default:
   `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), because its environment is stored in the trace;
   list more variable names here (comma-separated) to pass them through.
 * `QIRA_LIBS_DIR`: the `libs/` folder from `fetchlibs.sh`; legacy, goes away in Task 6.
-* Server settings, used once the new server lands (Tasks 21, 28): `QIRA_HOST` (an IP address,
+* Server settings, used once the new server lands (Tasks 21, 28): `QIRA_HOST` (an IP address or host name,
   default `127.0.0.1`), `QIRA_PORT` (3002; `QIRA_WEB_PORT` also works), `QIRA_SOCAT_PORT` (4000;
   forks use the next port), `QIRA_WITH_STATIC`, `QIRA_CORS_ORIGINS` (comma-separated),
   `QIRA_LOG_LEVEL`, `QIRA_MAX_RUNS` (concurrent traced runs, default 4). Invalid values (a port
-  out of range, a host that is not an IP address) are rejected with the variable's name.
+  out of range, a host that is neither an IP address nor a valid host name) are
+  rejected with the variable's name.
 
 ## Tests
 

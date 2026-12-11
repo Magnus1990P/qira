@@ -1,6 +1,5 @@
 """Unit tests for qira.config.Settings (QIRA_* names, precedence, validation, sources)."""
 
-from ipaddress import IPv6Address
 from pathlib import Path
 
 import pytest
@@ -39,7 +38,7 @@ def clean_env(monkeypatch, tmp_path):
     ("QIRA_PORT", "port", "3012", 3012),
     ("QIRA_WEB_PORT", "port", "3013", 3013),
     ("QIRA_SOCAT_PORT", "socat_port", "4010", 4010),
-    ("QIRA_HOST", "host", "::1", IPv6Address("::1")),
+    ("QIRA_HOST", "host", "::1", "::1"),
     ("QIRA_WITH_STATIC", "with_static", "yes", True),
     ("QIRA_CORS_ORIGINS", "cors_origins", "http://a,http://b", ("http://a", "http://b")),
     ("QIRA_LOG_LEVEL", "log_level", "debug", "DEBUG"),
@@ -58,7 +57,7 @@ def test_defaults():
   assert s.cache_dir == Path("/tmp/qira_static_cache")
   assert s.trace_libraries is False and s.with_static is False
   assert s.trace_env == () and s.cors_origins == ()
-  assert str(s.host) == "127.0.0.1" and s.bind_host == "127.0.0.1"
+  assert s.host == "127.0.0.1" == s.bind_host
   assert (s.port, s.socat_port, s.fork_port) == (3002, 4000, 4001)
   assert s.log_level == "INFO" and s.max_runs == 4
   # in a checkout the tracer dir is the repo's tracers/, and the plugin sits under it
@@ -107,8 +106,13 @@ def test_dotenv_takes_legacy_names(tmp_path):
     {"port": 65536},
     {"port": "http"},
     {"socat_port": 65535},  # its fork port (+1) would be out of range
-    {"host": "localhost"},
-    {"host": "300.1.1.1"},
+    {"host": "300.1.1.1"},  # all-digit last label: a bad IPv4 address, not a host name
+    {"host": "not a host"},
+    {"host": "-dash.example"},
+    {"host": "a..b"},
+    {"host": "under_score"},
+    {"host": "x" * 64},  # a label longer than 63
+    {"host": ""},
     {"max_runs": 0},
     {"log_level": "LOUD"},
     {"trace_libraries": "maybe"},
@@ -162,3 +166,20 @@ def test_value_sources(tmp_path):
   assert src["cache_dir"] == "%s (QIRA_STATIC_CACHE_DIR)" % env_file
   assert value_sources(env_file=None, environ={})["cache_dir"] == "default"
   assert set(src) == set(Settings.model_fields)
+
+
+@pytest.mark.parametrize(
+  ("value", "expected"),
+  [
+    ("0.0.0.0", "0.0.0.0"),
+    ("::", "::"),
+    ("::0", "::"),  # addresses are normalised
+    ("localhost", "localhost"),
+    ("devserver-01", "devserver-01"),
+    ("QIRA.Example.org.", "qira.example.org"),  # lower-cased, trailing dot dropped
+    ("1host.example", "1host.example"),  # digits are fine in labels, just not as the last one
+  ],
+)
+def test_host_accepts_addresses_and_host_names(monkeypatch, value, expected):
+  monkeypatch.setenv("QIRA_HOST", value)
+  assert Settings().host == expected == Settings().bind_host

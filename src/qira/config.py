@@ -18,16 +18,17 @@ Example:
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
-from ipaddress import IPv4Address
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from dotenv import dotenv_values
 from pydantic import (
+  AfterValidator,
   AliasChoices,
   Field,
-  IPvAnyAddress,
   PositiveInt,
   field_validator,
   model_validator,
@@ -39,6 +40,38 @@ Port = Annotated[int, Field(ge=1, le=65535)]
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 """A :mod:`logging` level name."""
+
+_LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
+
+
+def _check_host(value: str) -> str:
+  """Accept an IP address or an RFC 1123 host name (``localhost``, ``devserver-01``).
+
+  Addresses are normalised (``::0`` -> ``::``); names are lower-cased and not resolved (settings
+  load without DNS). A name whose last label is all digits is rejected, so a mistyped IPv4
+  address such as ``300.1.1.1`` is not taken for a host name.
+
+  Raises:
+    ValueError: ``value`` is neither an IP address nor a valid host name.
+  """
+  try:
+    return str(ip_address(value.strip()))
+  except ValueError:
+    pass
+  name = value.strip().rstrip(".").lower()
+  labels = name.split(".")
+  if (
+    not name
+    or len(name) > 253
+    or not all(_LABEL.fullmatch(label) for label in labels)
+    or labels[-1].isdigit()
+  ):
+    raise ValueError("not an IP address or a valid host name")
+  return name
+
+
+Host = Annotated[str, AfterValidator(_check_host)]
+"""An IP address or a DNS host name (RFC 1123), normalised, not resolved."""
 
 ENV_PREFIX = "QIRA_"
 
@@ -97,7 +130,8 @@ class Settings(BaseSettings):
     trace_libraries: ``QIRA_TRACE_LIBRARIES``: also trace shared-library code.
     trace_env: ``QIRA_TRACE_ENV``: extra variable names a traced program inherits, comma-separated
       (see [guest_env][qira.core.tracers.guest_env]).
-    host: ``QIRA_HOST``: the address the server binds to.
+    host: ``QIRA_HOST``: the address the server binds to: an IP address or a host name
+      (``localhost``, ``devserver-01``), resolved when the server binds.
     port: ``QIRA_PORT`` (or ``QIRA_WEB_PORT``): the web/API port.
     socat_port: ``QIRA_SOCAT_PORT``: the port a ``--server`` run listens on; the fork port is
       :attr:`fork_port`, one above it.
@@ -129,7 +163,7 @@ class Settings(BaseSettings):
   trace_libraries: bool = False
   trace_env: Annotated[tuple[str, ...], NoDecode] = ()
 
-  host: IPvAnyAddress = IPv4Address("127.0.0.1")
+  host: Host = "127.0.0.1"
   port: Port = Field(default=3002, validation_alias=_aliases("port", "QIRA_WEB_PORT"))
   socat_port: Annotated[int, Field(ge=1, le=65534)] = 4000
   with_static: bool = False
@@ -175,8 +209,8 @@ class Settings(BaseSettings):
 
   @property
   def bind_host(self) -> str:
-    """:attr:`host` as a string for socket APIs."""
-    return str(self.host)
+    """:attr:`host` for socket APIs (an address or a host name)."""
+    return self.host
 
   def with_overrides(self, **changes: Any) -> Settings:
     """Return a validated copy with some fields replaced (the settings stay immutable).
@@ -241,4 +275,4 @@ def value_sources(
   return out
 
 
-__all__ = ["LogLevel", "Port", "Settings", "env_names", "value_sources"]
+__all__ = ["Host", "LogLevel", "Port", "Settings", "env_names", "value_sources"]

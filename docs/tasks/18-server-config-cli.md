@@ -11,7 +11,7 @@
     `QIRA_LIBS_DIR`, `QIRA_QEMU_PLUGIN`, `QIRA_TRACE_LIBRARIES`, `QIRA_TRACE_ENV` are field
     names; `QIRA_STATIC_CACHE_DIR` is an alias of `cache_dir` (new name `QIRA_CACHE_DIR`), and
     `QIRA_WEB_PORT` an alias of `port`.
-  * New server fields: `host` (`IPvAnyAddress`, default `127.0.0.1`), `port` (3002),
+  * New server fields: `host` (an IP address or an RFC 1123 host name, default `127.0.0.1`), `port` (3002),
     `socat_port` (4000, at most 65534 because `fork_port` is `socat_port + 1`), `with_static`,
     `cors_origins` (comma-separated), `log_level` (`DEBUG`…`CRITICAL`, any case), `max_runs`
     (positive, default 4; for Task 22).
@@ -50,12 +50,13 @@
 * **Dependencies:** `pydantic-settings>=2.7` (needs `NoDecode`), `python-dotenv>=1.0`
   (already pulled in by pydantic-settings; listed because `value_sources` imports it directly).
 
-### Deviation from §4: a flat model
+### Deviation from §4: a flat model (approved)
 
 §4 sketched a nested `tracer: TracerSettings` with `env_nested_delimiter="__"`. The A3 names are
 flat (`QIRA_TRACER_DIR`, `QIRA_QEMU_PLUGIN`, `QIRA_TRACE_LIBRARIES`, …) and pydantic-settings cannot
 alias a flat variable to a nested field. Keeping them would have needed a custom settings source.
 A flat model with one variable per field is simpler and keeps every name. §4 is updated to match.
+The user approved the flat model on 2026-12-11.
 `wine_path` is not added (Windows is deferred). `ld_prefix` stays `libs_dir` until Task 6 decides
 what replaces `fetchlibs.sh`.
 
@@ -66,7 +67,7 @@ does not report where a value came from.
 
 ```
 export PATH=$PWD/.devenv/profile/bin:$PATH UV_CACHE_DIR=$TMPDIR/uv-cache UV_PYTHON_DOWNLOADS=never
-uv run --env-file .env pytest -q -ra          # 338 passed (290 before), no skips
+uv run --env-file .env pytest -q -ra          # 350 passed (290 before), no skips
 uv run ruff check src tests qiradb            # clean
 uv run mypy                                   # no issues (qira.cli.* included)
 uv run --group docs interrogate -c pyproject.toml src/qira   # 100%
@@ -90,13 +91,13 @@ QIRA_MAX_RUNS        = 4  [default]
 |---|---|---|
 | Precedence CLI option > environment > `.env` > default | `tests/unit/test_core_config.py::test_precedence_option_env_dotenv_default`, `::test_value_sources` | pass |
 | Each A3 name (and the new names) sets its field | `tests/unit/test_core_config.py::test_env_names` (17 cases), `::test_dotenv_takes_legacy_names` | pass |
-| Invalid ports and hosts rejected | `tests/unit/test_core_config.py::test_invalid_values_are_rejected` (9 cases), `::test_invalid_env_value_is_rejected`; `tests/unit/test_cli_core.py::test_invalid_setting_is_a_usage_error`; `tests/functional/test_cli_settings.py::test_config_show_rejects_bad_settings` | pass |
+| Invalid ports and hosts rejected | `tests/unit/test_core_config.py::test_invalid_values_are_rejected` (14 cases), `::test_host_accepts_addresses_and_host_names` (7 cases), `::test_invalid_env_value_is_rejected`; `tests/unit/test_cli_core.py::test_invalid_setting_is_a_usage_error`; `tests/functional/test_cli_settings.py::test_config_show_rejects_bad_settings` | pass |
 | `config show` output | `tests/unit/test_cli_core.py::test_config_show_lists_values_and_sources`, `::test_config_show_json`, `::test_empty_env_file_option_reads_none`; `tests/functional/test_cli_settings.py::test_config_show_reports_dotenv_and_environment` | pass |
 | `clean` on `tmp_path` keeps the directory, empties it | `tests/unit/test_cli_core.py::test_clean_empties_but_keeps_the_dirs`, `::test_clean_asks_first`, `::test_clean_trace_dir_option_and_missing_dirs`, `::test_clean_refuses_root_and_home`; `tests/functional/test_cli_settings.py::test_clean_empties_the_configured_dirs` | pass |
 | `qira-core trace tests/fixtures/bin/loop` with the settings from an env file | `tests/functional/test_cli_settings.py::test_trace_loop_with_settings_from_env_file[env-file-option]` and `[environment]` (the latter is what `uv run --env-file .env` does) | pass |
 | The CLI package and entry point | `tests/functional/test_cli_settings.py::test_console_script_is_the_package_entry_point`; `tests/unit/test_cli_core.py::test_commands_are_registered` | pass |
 | `.env.example` documents and loads every setting | `tests/functional/test_cli_settings.py::test_repo_env_example_loads` | pass |
-| Existing CLI and core tests pass unchanged in what they assert | the whole suite (only imports and config construction changed in 7 modules) | 338 passed |
+| Existing CLI and core tests pass unchanged in what they assert | the whole suite (only imports and config construction changed in 7 modules) | 350 passed |
 | No `QiraConfig` left | `grep -rn QiraConfig src tests` → nothing | pass |
 | Immutability, validated `with_overrides` | `tests/unit/test_core_config.py::test_frozen_and_with_overrides` | pass |
 
@@ -115,9 +116,16 @@ QIRA_MAX_RUNS        = 4  [default]
 
 ## Open questions for the user
 
-None that block. Possible later change: `QIRA_HOST` accepts IP addresses only, as the legacy
-`ipaddr` check and §4 ("`IPvAnyAddress`") specify, so `QIRA_HOST=localhost` is rejected. If
-hostnames should be allowed, Task 19 can widen the type.
+None. Decided by the user on 2026-12-11, after the first version of this branch:
+
+* **Flat settings model:** approved (see above).
+* **`QIRA_HOST` accepts host names**, not only IP addresses as §4 and the legacy `ipaddr` check
+  had it. `qira.config.Host` takes an IP address (normalised, e.g. `::0` → `::`) or an RFC 1123
+  host name (`localhost`, `devserver-01`, `qira.example.org`; lower-cased, a trailing dot dropped).
+  Names are not resolved when the settings load; the server resolves them when it binds (Task 19
+  on). A name whose last label is all digits is rejected, so a mistyped address such as
+  `300.1.1.1` is an error, not a host name. The check is ~15 lines of Python `re`: pydantic has no
+  host-name type, and its `pattern` constraint uses Rust regex, which has no lookarounds.
 
 ## For the next tasks
 

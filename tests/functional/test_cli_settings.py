@@ -77,7 +77,7 @@ def test_config_show_reports_dotenv_and_environment(tmp_path):
 
 
 def test_config_show_rejects_bad_settings(tmp_path):
-  res = _run(["config", "show"], cwd=tmp_path, env=_env(QIRA_HOST="nowhere"), check=False)
+  res = _run(["config", "show"], cwd=tmp_path, env=_env(QIRA_HOST="no such host"), check=False)
   assert res.returncode == 2
   assert "QIRA_HOST" in res.stderr
 
