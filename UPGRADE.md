@@ -126,8 +126,9 @@ Fixed issues (I6, I7, I8, and most of I4) were removed from this table; see "Don
 * A2 — Python 3.13 from nixpkgs is the reference interpreter; `requires-python = ">=3.12"` stays so
   Debian's own Python 3.13 also works without devenv.
 * A3 — Settings are `QIRA_*` environment variables, set in `.env`. The names in use
-  (`QIRA_TRACE_DIR`, `QIRA_ASM_FILE`, `QIRA_STATIC_CACHE_DIR`, `QIRA_TRACER_DIR`, `QIRA_LIBS_DIR`) stay
-  valid when Stage 2 moves to pydantic-settings (as aliases where the field name changes).
+  (`QIRA_TRACE_DIR`, `QIRA_ASM_FILE`, `QIRA_STATIC_CACHE_DIR`, `QIRA_TRACER_DIR`, `QIRA_LIBS_DIR`,
+  `QIRA_TRACE_ENV`) stay valid when Stage 2 moves to pydantic-settings (as aliases where the field
+  name changes).
 * A4 — The trace format (§1) does not change before Stage 1A; `samples/legacy/` is the ground truth
   for the legacy behaviour.
 * A5 — Only the user runs podman, sudo, `git push` and merges.
@@ -138,6 +139,10 @@ Fixed issues (I6, I7, I8, and most of I4) were removed from this table; see "Don
   (standard tooling, works in the sandbox); nothing is downloaded at test time.
 * A9 — Container images are built for `debian:13` (default) and `ubuntu:26.04`; QEMU is built
   from source in the image because neither distribution's `qemu-user` can load plugins.
+* A10 — QIRA is a single-user tool on local or central hardware with tightly limited access, to be
+  deployed in Docker; it is not a shared, multi-user service. Traces still keep secrets out: a
+  traced program, and so its `meta.json` and `_env`, gets only the system's environment variables
+  (`core/tracers/guest_env.py`), plus `QIRA_TRACE_ENV` names and `qira-core trace --env`.
 
 ---
 

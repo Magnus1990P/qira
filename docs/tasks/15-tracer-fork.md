@@ -92,7 +92,11 @@ new library was needed.
 
 ## Open questions for the user
 
-1. **`meta.json` now holds the guest's full environment** (`env`). A fork needs it to rebuild the
+1. *Decided (user, 2026-12-11): option B, a minimal environment.* A traced program now gets only
+   the system's variables (`core/tracers/guest_env.py`), plus `QIRA_TRACE_ENV` names and
+   `qira-core trace --env NAME=VALUE`, so shell tokens never reach `meta.json` or `_env`
+   (branch `feature/trace-env`). The original question:
+   **`meta.json` now holds the guest's full environment** (`env`). A fork needs it to rebuild the
    identical initial stack. The `_env` dump already captured the first stack page, including
    envp, but now every variable is stored, which can include tokens from your shell. Is that OK
    for local traces? Alternatives: keep `env` in a separate `<id>_environ` with mode 0600, or
