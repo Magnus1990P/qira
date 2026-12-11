@@ -11,6 +11,11 @@ Register layout matches the trace format: a register change's ``address`` is ``i
 register_size`` where ``index`` is the position in :attr:`Arch.register_names` (``None`` entries
 are padding that keeps the index aligned with qiradb). The canonical :attr:`Arch.name` matches the
 QEMU user target (``x86_64``), with the legacy hyphenated spelling (``x86-64``) kept as an alias.
+
+The descriptors are data-driven (Task 12): :attr:`Arch.plugin_register_names` is the register
+each slot reads through the QEMU plugin API, and ``tools/gen_plugin_arch.py`` generates the
+plugin's C layout header (``arch_layout.h``) from :data:`ALL_ARCHES`. Supported: i386, x86_64,
+arm, aarch64, mips/mipsel (no plugin-readable registers: only the pc), ppc and riscv64.
 """
 
 from __future__ import annotations
@@ -33,7 +38,30 @@ EM_RISCV = 0xF3
 
 @dataclass(frozen=True)
 class Arch:
-  """An immutable architecture descriptor."""
+  """An immutable architecture descriptor.
+
+  Attributes:
+    name: Canonical name, the QEMU user target's (``x86_64``).
+    register_names: The trace's register slots in order; ``None`` is padding.
+    register_size: Bytes per register slot.
+    big_endian: The guest's byte order.
+    qemu_target: The ``qemu-<target>`` to run.
+    capstone_arch: capstone ``CS_ARCH_*`` value.
+    capstone_mode: capstone ``CS_MODE_*`` flags.
+    e_machine: The ELF ``e_machine`` value.
+    pc_index: Slot of the program counter, written from the executed instruction's address.
+    sp_index: Slot of the stack pointer, or ``None``.
+    plugin_register_names: The gdb register name the QEMU plugin reads for each slot, aligned
+      with ``register_names``; ``None`` for a slot not read from the API (padding, the pc).
+    call_mnemonics: Mnemonics of call instructions.
+    aliases: Other names :func:`by_name` accepts.
+    capstone_aliases: ``(capstone name, layout register)`` pairs folding sub-registers into
+      slots (``eax`` -> ``RAX``), used by [regaccess][qira.core.regaccess].
+    read_skip: capstone register names not recorded as reads (the pc).
+
+  Raises:
+    ValueError: ``plugin_register_names`` is set but not aligned with ``register_names``.
+  """
 
   name: str
   register_names: tuple[str | None, ...]
@@ -141,6 +169,7 @@ _SEGS = ("cs", "ss", "ds", "es", "fs", "gs")
 
 
 def _ppc_regs() -> tuple[str | None, ...]:
+  """ppc slots: r0-r31, 32 FP pads, lr, ctr, cr0-cr7, then pc, msr, cr, xer."""
   regs: list[str | None] = [f"r{i}" for i in range(32)]
   regs += [None] * 32
   regs += ["lr", "ctr"]
@@ -152,6 +181,7 @@ def _ppc_regs() -> tuple[str | None, ...]:
 
 
 def _aarch64_regs() -> tuple[str | None, ...]:
+  """aarch64 slots: 8 pads, x0-x30, sp, pc, cpsr."""
   regs: list[str | None] = [None] * 8
   regs += [f"x{i}" for i in range(32)]
   regs[8 + 31] = "sp"
@@ -161,6 +191,7 @@ def _aarch64_regs() -> tuple[str | None, ...]:
 
 
 def _mips_regs() -> tuple[str | None, ...]:
+  """mips/mipsel slots: the 32 GPRs by ABI name (``$zero`` ... ``$ra``), then ``$pc``."""
   regs: list[str | None] = ["$zero", "$at", "$v0", "$v1", "$a0", "$a1", "$a2", "$a3"]
   regs += [f"$t{i}" for i in range(8)]
   regs += [f"$s{i}" for i in range(8)]
@@ -412,7 +443,11 @@ BY_E_MACHINE: dict[tuple[int, bool], Arch] = {
 
 
 def by_name(name: str) -> Arch:
-  """Look up an arch by canonical name or alias."""
+  """Look up an arch by canonical name or alias.
+
+  Raises:
+    KeyError: The name is unknown.
+  """
   try:
     return ARCHES[name]
   except KeyError:
@@ -424,7 +459,11 @@ def detect_arch(path: str) -> Arch:
 
   Reads ``EI_DATA`` (endianness) and ``e_machine`` and maps them to an :class:`Arch`. This is
   the minimal arch detection the tracer needs to pick the QEMU target; full binary
-  identification (PE/Mach-O via LIEF, in ``core/binary.py``) is Task 14.
+  identification (PE/Mach-O via LIEF) is :func:`qira.core.binary.identify`.
+
+  Raises:
+    ValueError: ``path`` is not an ELF.
+    KeyError: The ELF's machine/endianness has no descriptor.
   """
   with open(path, "rb") as f:
     head = f.read(20)

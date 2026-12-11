@@ -1,6 +1,7 @@
 """QIRA, a timeless debugger.
 
-The ported legacy backend is qira.legacy (mapped from middleware/, static2/ and web/ of the
-checkout). The new packages of the upgrade plan (qira.core, qira.server, qira.cli) go next to it
-in src/qira/; see UPGRADE.md, Stage 0 step 3 and Stage 1D.
+The modern code lives here: [qira.core][] (trace, query and analyse a binary without the web
+stack), [qira.config][] (the ``QIRA_*`` settings) and [qira.cli][] (the ``qira-core`` command).
+``qira.server`` follows in Stage 2. The ported legacy backend, ``qira.legacy`` (mapped from
+``middleware/``, ``static2/`` and ``web/``), only bridges the gap and is removed in Task 6.
 """

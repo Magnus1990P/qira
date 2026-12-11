@@ -60,6 +60,7 @@ class TidMap:
     self._starts = [start for start, _tid in self.runs]
 
   def __bool__(self) -> bool:
+    """False for an empty map (a trace without a ``_tidmap``)."""
     return bool(self.runs)
 
   def tid(self, clnum: int) -> int | None:
@@ -88,6 +89,7 @@ class ThreadEvent:
   extra: dict[str, object] = field(default_factory=dict)  # fields this reader does not know
 
   def to_json(self) -> str:
+    """This event as one compact ``_threads.jsonl`` line (unset optional fields omitted)."""
     row: dict[str, object] = {"event": self.event, "tid": self.tid, "clnum": self.clnum}
     for key in ("parent_tid", "pc", "first_clnum"):
       value = getattr(self, key)
@@ -135,6 +137,8 @@ def write_thread_events(path: str, events: Iterable[ThreadEvent]) -> None:
 
 @dataclass
 class _Run:
+  """One thread's span in the tidmap: first/last clnum, instructions and number of runs."""
+
   first: int
   last: int
   instructions: int = 0
@@ -142,8 +146,11 @@ class _Run:
 
 
 def runs_by_thread(tidmap: TidMap, maxclnum: int) -> dict[int, _Run]:
-  """Each thread's first and last clnum, instruction count and number of runs (qiradb's
-  ``get_threads`` computes the same from the same file)."""
+  """Each thread's first and last clnum, instruction count and number of runs.
+
+  qiradb's ``get_threads`` computes the same from the same file. Clnum 0 (start-up records) is
+  not counted as an instruction; the last run ends at ``maxclnum``.
+  """
   out: dict[int, _Run] = {}
   runs = tidmap.runs
   for i, (start, tid) in enumerate(runs):
@@ -177,6 +184,7 @@ def thread_list(
   info: dict[int, ThreadInfo] = {}
 
   def get(tid: int) -> ThreadInfo:
+    """The entry for ``tid``, created from its tidmap runs on first use."""
     if tid not in info:
       r = runs.get(tid)
       info[tid] = ThreadInfo(

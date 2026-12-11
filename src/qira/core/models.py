@@ -1,8 +1,10 @@
 """Shared pydantic models for QIRA core (and, from Stage 2, the API).
 
-These are the typed shapes that cross the core/API boundary. Task 10 defines them and fully
-exercises :class:`TraceMeta` (the ``<id>.meta.json`` sidecar that frees the db wrapper from
-depending on ``arch.py``); the richer query models fill in as the core grows (Tasks 11/14).
+These are the typed shapes that cross the core/API boundary. The central one is
+:class:`TraceMeta`, the ``<id>.meta.json`` sidecar that frees the db wrapper from depending on
+``arch.py`` and records how to re-run a trace for a fork; :class:`ThreadInfo` describes one
+thread of a trace. The query models (:class:`Change`, :class:`Syscall`, ...) are used as the
+API grows.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ class ArchInfo(BaseModel):
 
   @property
   def register_count(self) -> int:
+    """Number of register slots (padding included)."""
     return len(self.register_names)
 
 
@@ -40,7 +43,21 @@ class TraceMeta(BaseModel):
   """The ``<id>.meta.json`` sidecar written next to a trace.
 
   Carries everything a reader needs to open the change log without guessing from the binary:
-  the arch/register layout, the binary identity, and the fork/replay lineage.
+  the arch/register layout, the binary identity, the fork/replay lineage and how the program
+  was run (so a fork can re-run it identically).
+
+  Attributes:
+    format_version: 1 for a one-thread trace; 2 (Task 16) when the trace has ``<id>_tidmap``
+      and ``<id>_threads.jsonl`` and its log may hold records out of clnum order.
+    threads: Whether the tracer wrote the thread sidecars.
+    tracer: The backend that wrote the trace (``TracerBackend.name``).
+    parent_id: The trace this one was forked from, or ``-1``.
+    start_clnum: The clnum a fork started at (0 for a trace that is not a fork).
+    argv: The arguments after the binary.
+    env: The program's environment (``None`` in a trace recorded without one, which cannot be
+      forked).
+    cwd: The program's working directory.
+    seed: The QEMU ``-seed`` (``AT_RANDOM`` and the guest's PRNG).
   """
 
   # 1: one thread. 2 (Task 16): the trace has ``<id>_tidmap`` / ``<id>_threads.jsonl`` and its
@@ -69,6 +86,7 @@ class TraceMeta(BaseModel):
 
   @property
   def register_count(self) -> int:
+    """Number of register slots (padding included)."""
     return len(self.register_names)
 
   def save(self, path: str | Path) -> None:

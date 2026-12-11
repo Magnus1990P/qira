@@ -30,6 +30,7 @@ class Program:
 
   @property
   def path(self) -> str:
+    """The binary's path."""
     return self.binary.path
 
   def analyze(self) -> None:
@@ -48,4 +49,5 @@ class Program:
     return self.open_trace(result.run_id, wait=wait)
 
   def runs(self) -> list[int]:
+    """The ids of the traces in this program's trace store, sorted."""
     return self.store.runs()

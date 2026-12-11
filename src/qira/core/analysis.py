@@ -5,7 +5,8 @@ A Python 3 port of ``middleware/qira_analysis.py``, reduced to the pure analyses
 ``slice``). Each takes the trace's :class:`~qira.core.db.TraceDB`, the binary's
 :class:`~qira.core.static.store.Static` and its :class:`~qira.core.arch.Arch` explicitly, instead
 of reaching into a ``Program``/``Trace`` object's mutable attributes and the global ``tregs``
-tuple. They do not start threads; the caller decides when to run them.
+tuple. They do not start threads; the caller decides when to run them. The flow and call
+analyses take an optional ``tid`` to analyse one thread of a multithreaded trace (Task 16).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ _STACK_REGS = ("RSP", "ESP", "SP")  # first one the arch has is its stack pointe
 
 
 def _stack_register(arch: Arch) -> str | None:
+  """The arch's stack pointer name (``RSP``/``ESP``/``SP``), or ``None`` if it has none of them."""
   for name in _STACK_REGS:
     if arch.register_index(name) is not None:
       return name
@@ -257,15 +259,19 @@ def slice(db: TraceDB, inclnum: int) -> list[int]:
   """Backward data-slice: clnums before ``inclnum`` whose stores feed its loads (bounded)."""
 
   def is_store(r) -> bool:  # type: ignore[no-untyped-def]
+    """A register write or memory store."""
     return r["type"] in ("W", "S")
 
   def is_load(r) -> bool:  # type: ignore[no-untyped-def]
+    """A register read or memory load."""
     return r["type"] in ("R", "L")
 
   def stores(clnum: int) -> set[int]:
+    """The addresses ``clnum`` wrote (first 100 records)."""
     return {r["address"] for r in db.changes(clnum, 100) if is_store(r)}
 
   def loads(clnum: int) -> set[int]:
+    """The addresses ``clnum`` read (first 100 records)."""
     return {r["address"] for r in db.changes(clnum, 100) if is_load(r)}
 
   clnum = inclnum

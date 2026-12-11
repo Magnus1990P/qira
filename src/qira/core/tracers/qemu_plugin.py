@@ -16,6 +16,11 @@ up to the fork point the plugin answers syscalls from the parent's ``<id>_replay
 writes the ``<child>_mods`` edits into registers/memory and the run continues live. A guest
 ``fork()`` makes a trace of its own; :meth:`trace` and :meth:`fork_at` find those children
 afterwards and write their ``meta.json`` too.
+
+Threads (Task 16). The plugin runs each guest thread on its own vCPU and writes ``<id>_tidmap``
+and ``<id>_threads.jsonl`` (see [threads][qira.core.threads]), so every trace's ``meta.json`` is
+``format_version`` 2. After each run the register reads are derived into the log
+(:func:`qira.core.regaccess.annotate_reads`).
 """
 
 from __future__ import annotations
@@ -45,6 +50,7 @@ Stdin = IO[bytes] | int | None
 
 
 def _sha1(path: str) -> str:
+    """The SHA-1 hex digest of the file at ``path``."""
     h = hashlib.sha1()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 16), b""):
@@ -53,6 +59,7 @@ def _sha1(path: str) -> str:
 
 
 def _qemu_version(qemu_bin: str) -> str | None:
+    """The version ``qemu_bin --version`` reports, or ``None`` if it cannot be read."""
     try:
         out = subprocess.run(
             [qemu_bin, "--version"], capture_output=True, text=True, timeout=10, check=False
@@ -77,9 +84,11 @@ class QemuPluginBackend(TracerBackend):
 
     # ---- helpers -------------------------------------------------------
     def _log_dir(self) -> str:
+        """The trace directory (``trace_file_base`` without its trailing separator)."""
         return self.config.trace_file_base.rstrip("/") or "/"
 
     def _path(self, run_id: int, suffix: str = "") -> str:
+        """The path of trace ``run_id``'s file with ``suffix``."""
         return os.path.join(self._log_dir(), "%d%s" % (run_id, suffix))
 
     def _find_qemu(self, qemu_target: str) -> str:
@@ -111,6 +120,7 @@ class QemuPluginBackend(TracerBackend):
         return best + 1
 
     def _runs(self) -> set[int]:
+        """The numbered trace ids in the trace directory."""
         out: set[int] = set()
         try:
             for fn in os.listdir(self._log_dir()):
@@ -124,6 +134,11 @@ class QemuPluginBackend(TracerBackend):
         return out
 
     def resolve_arch(self, binary: str) -> _arch.Arch:
+        """The :class:`~qira.core.arch.Arch` of ``binary``, which the plugin must have a layout for.
+
+        Raises:
+            NotImplementedError: The arch has no ``plugin_register_names``.
+        """
         a = _arch.detect_arch(binary)
         if not a.plugin_register_names:
             raise NotImplementedError(
@@ -248,6 +263,11 @@ class QemuPluginBackend(TracerBackend):
 
     # ---- running ---------------------------------------------------------
     def _run(self, meta: TraceMeta, *, stdin: Stdin, run_id: int | None = None) -> TraceResult:
+        """Run the tracer as ``meta`` describes and finish the trace and any guest-fork children.
+
+        A ``meta.parent_id >= 0`` makes it a fork-at-clnum replay. Fills in the arch, layout,
+        SHA-1, QEMU version and format 2 before saving ``meta.json``.
+        """
         binary = meta.binary_path
         arch = self.resolve_arch(binary)
         qemu_bin = self._find_qemu(arch.qemu_target)
@@ -304,6 +324,7 @@ class QemuPluginBackend(TracerBackend):
         return TraceResult(trace_dir=log_dir, run_id=run_id, meta=meta, forks=tuple(forks))
 
     def _finish(self, run_id: int, meta: TraceMeta, arch: _arch.Arch) -> None:
+        """Add the derived ``R`` records to trace ``run_id`` (best effort) and save its meta."""
         # the plugin records register writes but cannot observe reads; derive the R records
         # from capstone and fold them into the log (see qira.core.regaccess).
         try:

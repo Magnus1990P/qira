@@ -52,17 +52,30 @@ def _family(arch: Arch, thumb: bool) -> str:
 
 
 class UnknownRegister(Exception):
+  """An operand names a register the register mapping has no value for."""
+
   def __init__(self, reg: str):
     self.reg = reg
 
 
 class IgnoredRegister(Exception):
+  """An operand uses a stack/frame register, which operand rendering does not resolve."""
+
   def __init__(self, reg: str):
     self.reg = reg
 
 
 class CsInsn:
-  """One disassembled instruction (capstone)."""
+  """One disassembled instruction (capstone).
+
+  An instruction capstone cannot decode stays ``decoded = False`` with size 0.
+
+  Args:
+    raw: The bytes at ``address`` (at least one instruction's worth).
+    address: The instruction's address.
+    arch: The architecture to disassemble for.
+    thumb: Decode as ARM Thumb.
+  """
 
   def __init__(self, raw: bytes, address: int, arch: Arch, thumb: bool = False):
     self.raw = raw
@@ -86,6 +99,7 @@ class CsInsn:
     self._classify()
 
   def _classify(self) -> None:
+    """Set ``dtype`` (call/jump/conditional jump) from the mnemonic, per arch family."""
     fam, mnem = self.family, self.i.mnemonic
     if fam in ("x86", "thumb"):
       if fam == "x86":
@@ -118,6 +132,7 @@ class CsInsn:
         self.dtype = DESTTYPE.cjump
 
   def _classify_arm(self, mnem: str) -> None:
+    """The arm/aarch64/thumb branch rules of :meth:`_classify`."""
     if mnem[:2] == "bl":
       self.dtype = DESTTYPE.call
     elif mnem in ("b", "bx"):
@@ -141,12 +156,15 @@ class CsInsn:
 
   # ---- classification ------------------------------------------------
   def is_jump(self) -> bool:
+    """Whether this is an unconditional or conditional jump."""
     return self.decoded and self.dtype in (DESTTYPE.jump, DESTTYPE.cjump)
 
   def is_call(self) -> bool:
+    """Whether this is a call."""
     return self.decoded and self.dtype == DESTTYPE.call
 
   def is_ret(self) -> bool:
+    """Whether this returns (``ret``, a branch to ``lr``, ``pop {..pc}``, ``blr``, ``jr $ra``)."""
     if not self.decoded:
       return False
     fam, i = self.family, self.i
@@ -169,6 +187,7 @@ class CsInsn:
     return self.is_jump() or self.is_ret() or self.i.mnemonic == "hlt"
 
   def is_conditional(self) -> bool:
+    """Whether this depends on a condition (x86: reads EFLAGS; else a conditional jump)."""
     if not self.decoded:
       return False
     if self.family in ("x86", "thumb"):
@@ -182,6 +201,7 @@ class CsInsn:
     return not (self.is_ret() or self.dtype == DESTTYPE.jump)
 
   def size(self) -> int:
+    """The instruction's length in bytes (0 if undecoded)."""
     return self.i.size if self.decoded else 0
 
   def dests(self) -> list[tuple[int, int]]:
@@ -199,11 +219,13 @@ class CsInsn:
 
   # ---- operand resolution (optional, trace-aware) --------------------
   def _has_relative_reference(self) -> bool:
+    """Whether an x86/arm operand has a ``[...]`` memory reference."""
     if not self.decoded or self.family not in ("x86", "arm", "thumb", "aarch64"):
       return False
     return "[" in self.i.op_str and "]" in self.i.op_str
 
   def _ref_square_bracket(self) -> tuple[str, str]:
+    """Split the operands into a format string with ``[0x{:x}]`` and the bracketed expression."""
     assert self.i.op_str.count("[") == 1
     assert self.i.op_str.count("]") == 1
     pre_ref, temp = self.i.op_str.split("[")
@@ -211,6 +233,7 @@ class CsInsn:
     return pre_ref + "[0x{:x}]" + post_ref, ref
 
   def _operand_s(self, reginfo: dict[str, int] | None) -> str:
+    """The operand text, its memory reference resolved from ``reginfo`` when possible."""
     if reginfo is None or not self._has_relative_reference():
       return self.i.op_str
     reginfo = {k.lower(): v for k, v in reginfo.items()}
@@ -237,7 +260,10 @@ class CsInsn:
       return self.i.op_str
 
   def _make_x86_resolver(self, reginfo, ignored):  # type: ignore[no-untyped-def]
+    """An evaluator for x86 address expressions (``rax + rbx*4 - 0x10``)."""
+
     def ev(exp: str) -> int:
+      """The value of ``exp``; raises Ignored-/UnknownRegister for a register it cannot use."""
       spl = exp.split(" ")
       if len(spl) > 2:
         addr = ev(spl[0])
@@ -259,7 +285,10 @@ class CsInsn:
     return ev
 
   def _make_arm_resolver(self, reginfo, ignored):  # type: ignore[no-untyped-def]
+    """An evaluator for arm address expressions (``r0, #0x10``; pc reads as pc + 4)."""
+
     def ev(exp: str) -> int:
+      """The value of ``exp``; raises Ignored-/UnknownRegister for a register it cannot use."""
       spl = exp.split(", ")
       if len(spl) == 2:
         return ev(spl[0]) + ev(spl[1])
@@ -295,6 +324,8 @@ class ABITYPE:
 
 
 class Function:
+  """A function: its start address, blocks, guessed ABI and argument count."""
+
   def __init__(self, start: int):
     self.start = start
     self.blocks: set[Block] = set()
@@ -305,13 +336,17 @@ class Function:
     return hex(self.start) + " " + str(self.blocks)
 
   def add_block(self, block: Block) -> None:
+    """Add a basic block to this function."""
     self.blocks.add(block)
 
   def update_abi(self, abi: str) -> None:
+    """Set the function's ABI (an :class:`ABITYPE` name)."""
     self.abi = abi
 
 
 class Block:
+  """A basic block: the set of instruction addresses from its start."""
+
   def __init__(self, start: int):
     self.__start__ = start
     self.addresses: set[int] = {start}
@@ -320,12 +355,15 @@ class Block:
     return hex(self.start()) + "-" + hex(self.end())
 
   def start(self) -> int:
+    """The block's first address."""
     return self.__start__
 
   def end(self) -> int:
+    """The block's last instruction address."""
     return max(self.addresses)
 
   def add(self, address: int) -> None:
+    """Add an instruction address to the block."""
     self.addresses.add(address)
 
 
@@ -338,6 +376,7 @@ class Tags:
     self.address = address
 
   def todict(self) -> dict[str, str]:
+    """The tags set on this address, values as strings."""
     return {k: str(v) for k, v in self.backing.items()}
 
   def __contains__(self, tag: str) -> bool:

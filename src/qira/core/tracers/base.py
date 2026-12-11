@@ -20,6 +20,7 @@ class TraceResult:
 
     @property
     def log_path(self) -> str:
+        """The trace's change log, ``<trace_dir>/<run_id>``."""
         import os
 
         return os.path.join(self.trace_dir, str(self.run_id))

@@ -3,7 +3,8 @@
 A thin wrapper over the compiled ``qiradb.PyTrace`` (the standalone ``qiradb`` distribution in
 ``qiradb/``) that takes the register layout from the trace's ``<id>.meta.json`` instead of from
 ``arch.py`` constructor arguments. When no meta file is present (e.g. a legacy capture) the caller
-supplies an :class:`~qira.core.arch.Arch` fallback.
+supplies an :class:`~qira.core.arch.Arch` fallback. Queries take an optional ``tid`` to restrict
+them to one thread of a multithreaded (format 2) trace.
 
 The behaviour of ``PyTrace`` itself is specified by the conformance suite in ``qiradb/tests/``.
 """
@@ -30,6 +31,7 @@ SUPPORTED_FORMAT_VERSIONS = frozenset({1, 2})
 
 
 def _meta_path(trace_dir: str, run_id: int) -> str:
+  """The path of trace ``run_id``'s ``<id>.meta.json``."""
   return os.path.join(trace_dir, "%d.meta.json" % run_id)
 
 
@@ -74,6 +76,15 @@ class TraceDB:
   """A query handle over one numbered trace.
 
   Wraps ``PyTrace`` and maps register indices to names via the trace's :class:`ArchInfo`.
+
+  Args:
+    log_path: The change log (``<trace_dir>/<run_id>``).
+    run_id: The trace's number.
+    archinfo: The register layout to read the log with.
+    meta: The trace's ``meta.json``, if it has one.
+
+  Raises:
+    ValueError: ``archinfo`` has no registers or a non-positive register size.
   """
 
   def __init__(self, log_path: str, run_id: int, archinfo: ArchInfo, meta: TraceMeta | None = None):
@@ -116,9 +127,11 @@ class TraceDB:
 
   # ---- queries -------------------------------------------------------
   def minclnum(self) -> int:
+    """The lowest clnum indexed so far."""
     return self._db.get_minclnum()
 
   def maxclnum(self) -> int:
+    """The highest clnum indexed so far."""
     return self._db.get_maxclnum()
 
   def registers(self, clnum: int = _LATEST, tid: int | None = None) -> dict[str, int]:
@@ -157,11 +170,22 @@ class TraceDB:
     return self._db.get_threads()
 
   def pmaps(self) -> dict[int, str]:
+    """The pages the trace touched: page address -> ``instruction``/``memory``/``romemory``."""
     return self._db.get_pmaps()
 
   def clnums_by_address(
     self, address: int, ttype: str, start: int, end: int, limit: int, tid: int | None = None
   ) -> list[int]:
+    """The clnums in ``[start, end)`` with a ``ttype`` record at ``address``, ascending.
+
+    Args:
+      address: The memory address or register offset.
+      ttype: The record type (``I``, ``L``, ``S``, ``R``, ``W``, ...).
+      start: The first clnum to consider.
+      end: The clnum to stop before.
+      limit: At most this many clnums (0: no limit).
+      tid: Only the clnums thread ``tid`` ran.
+    """
     return self._db.fetch_clnums_by_address_and_type(address, ttype, start, end, limit, tid)
 
 

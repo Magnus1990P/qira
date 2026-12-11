@@ -4,7 +4,7 @@ A Python 3 port of ``static2/static2.Static``. Addresses map to :class:`Tags`; n
 deduplicated and reverse-indexed; requesting an address's ``instruction`` tag triggers
 disassembly against the binary's :class:`~qira.core.arch.Arch`. The legacy global
 ``/tmp/qira_binary`` symlink and the constructor-started analysis thread are gone -- analysis is
-driven explicitly by the caller (see :func:`process`).
+driven explicitly by the caller (see :meth:`Static.process`).
 
 The legacy pickle cache (disabled dead code) is replaced by an opt-in JSON cache, keyed by the
 binary's SHA-1, under a caller-supplied directory: it persists address names (symbol- and
@@ -25,7 +25,17 @@ CACHE_VERSION = 1
 
 
 class Static:
-  """All static knowledge about one binary, as a managed tag store."""
+  """All static knowledge about one binary, as a managed tag store.
+
+  ``static[address]`` is that address's :class:`~qira.core.static.model.Tags`;
+  ``static["name"]`` is a global tag (``entry``, ``arch``, ``functions``, ``blocks``,
+  ``segments``). The constructor loads the ELF and, with ``cache_dir``, the cached names.
+
+  Args:
+    path: The binary.
+    debug: Print progress at 1 and above.
+    cache_dir: Directory of the JSON name cache, or ``None`` for no cache.
+  """
 
   def __init__(self, path: str, debug: int = 1, cache_dir: str | None = None):
     self.tags: dict[int, Tags] = {}
@@ -52,6 +62,7 @@ class Static:
 
   # ---- names ---------------------------------------------------------
   def set_name(self, address: int, name: str) -> str:
+    """Register ``name`` for ``address``, appending ``_`` until it is unique; return it."""
     if name not in self.rnames:
       self.rnames[name] = address
     elif address != self.rnames[name]:
@@ -64,6 +75,7 @@ class Static:
       self[address]["name"] = name
 
   def get_address_by_name(self, name: str) -> int | None:
+    """The address named ``name``, or ``None``."""
     return self.rnames.get(name)
 
   def _insert_names(self, st: object) -> str:
@@ -77,6 +89,10 @@ class Static:
 
   # ---- tags ----------------------------------------------------------
   def get_tags(self, filt: list[str], addresses: list[int] | None = None) -> dict[int, dict]:
+    """The ``filt`` tags that are set, per address (all known addresses by default).
+
+    Addresses with none of them set are left out.
+    """
     ret: dict[int, dict] = {}
     for a in self.tags.keys() if addresses is None else addresses:
       rret = {f: self[a][f] for f in filt if self[a][f] is not None}
@@ -115,6 +131,7 @@ class Static:
     return bytes(out)
 
   def add_memory_chunk(self, address: int, dat: bytes) -> None:
+    """Map ``dat`` at ``address`` as base memory and a segment (ignored if a chunk starts there)."""
     for laddress, llength in list(self.base_memory):
       if address == laddress:
         if self.base_memory[(laddress, llength)] != dat and self.debug >= 1:
@@ -133,6 +150,7 @@ class Static:
 
   # ---- JSON name cache ----------------------------------------------
   def _cache_path(self) -> str | None:
+    """``<cache_dir>/<sha1>.json``, or ``None`` without a cache dir."""
     if not self.cache_dir:
       return None
     from qira.core.binary import sha1_file
@@ -150,10 +168,12 @@ class Static:
     }
 
   def deserialize(self, dat: dict) -> None:
+    """Apply the names from a :meth:`serialize` dict."""
     for addr_s, name in dat.get("names", {}).items():
       self[int(addr_s, 16)]["name"] = name
 
   def load_cache(self) -> bool:
+    """Load the names from the JSON cache; False if there is none or it is unreadable/stale."""
     path = self._cache_path()
     if not path or not os.path.isfile(path):
       return False
@@ -170,6 +190,7 @@ class Static:
     return True
 
   def save_cache(self) -> None:
+    """Write the JSON cache atomically (no-op without a cache dir; write errors are ignored)."""
     path = self._cache_path()
     if not path:
       return

@@ -1,7 +1,8 @@
 """QIRA settings as a plain, immutable object (no module-level mutable globals).
 
-A straight carry-over of the ``QIRA_*`` environment mapping from ``middleware/qira_config.py``,
-built once with :meth:`QiraConfig.from_env`. This is a stub: Stage 2 replaces it with
+A carry-over of the ``QIRA_*`` environment mapping from ``middleware/qira_config.py``, plus the
+new ``QIRA_TRACE_ENV`` (variable names a traced program inherits), built once with
+:meth:`QiraConfig.from_env`. This is a stub: Stage 2 replaces it with
 pydantic-settings (the field names stay valid as aliases). The legacy module kept everything as
 module globals that ``qira.py`` mutated at runtime; here callers construct a config and pass it in.
 """
@@ -19,6 +20,7 @@ def _dir(value: str) -> str:
 
 
 def _data_dir(environ: dict[str, str]) -> str:
+  """The per-user data dir: ``$XDG_DATA_HOME/qira``, else ``~/.local/share/qira``."""
   base = environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
   return os.path.join(base, "qira")
 
@@ -43,11 +45,25 @@ def _default_plugin(tracer_dir: str) -> str:
 
 @dataclass(frozen=True)
 class QiraConfig:
-  """Immutable QIRA settings (paths, ports, flags)."""
+  """Immutable QIRA settings (paths, ports, flags).
+
+  Attributes:
+    trace_file_base: ``QIRA_TRACE_DIR``, the directory prefix for ``<id>``, ``<id>_strace``, ...
+    asm_file: ``QIRA_ASM_FILE``, where the plugin writes the disassembly.
+    tracer_dir: ``QIRA_TRACER_DIR``, holds ``qemu/qemu-<arch>`` and the plugin.
+    qemu_plugin: ``QIRA_QEMU_PLUGIN``, the path to ``libqira.so``.
+    libs_dir: ``QIRA_LIBS_DIR``.
+    static_cache_dir: ``QIRA_STATIC_CACHE_DIR``, the static analyser's name cache.
+    trace_libraries: ``QIRA_TRACE_LIBRARIES``, also trace shared-library code.
+    trace_env: ``QIRA_TRACE_ENV``, extra variable names a traced program inherits (see
+      [guest_env][qira.core.tracers.guest_env]).
+    web_port: The web UI port.
+    socat_port: The legacy socat port.
+  """
 
   trace_file_base: str  # QIRA_TRACE_DIR, dir prefix for <id>, <id>_strace, …
   asm_file: str  # QIRA_ASM_FILE
-  tracer_dir: str  # QIRA_TRACER_DIR, holds qemu/qira-<arch> and the plugin
+  tracer_dir: str  # QIRA_TRACER_DIR, holds qemu/qemu-<arch> and the plugin
   qemu_plugin: str  # QIRA_QEMU_PLUGIN, path to libqira.so
   libs_dir: str  # QIRA_LIBS_DIR
   static_cache_dir: str  # QIRA_STATIC_CACHE_DIR
@@ -82,8 +98,10 @@ class QiraConfig:
 
 
 def _env_bool(value: str | None) -> bool:
+  """True for ``1``/``true``/``yes``/``on`` (any case, surrounding space ignored)."""
   return (value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _env_names(value: str | None) -> tuple[str, ...]:
+  """A comma-separated list of names as a tuple (blanks dropped)."""
   return tuple(n.strip() for n in (value or "").split(",") if n.strip())

@@ -2,9 +2,10 @@
 
 Ports ``qira_program.Trace``, with the design the plan calls for: an explicit
 :class:`TraceStore` that owns a trace directory and resolves the ``<id>`` / ``<id>_base`` /
-``<id>_strace`` / ``<id>_syscalls.jsonl`` / ``<id>.meta.json`` paths, and a :class:`Trace` that
-starts **no** background analysis thread. Analysis is computed on first request and cached; the
-caller controls when that happens.
+``<id>_strace`` / ``<id>_syscalls.jsonl`` / ``<id>.meta.json`` / ``<id>_tidmap`` /
+``<id>_threads.jsonl`` paths, and a :class:`Trace` that starts **no** background analysis
+thread. Analysis is computed on first request and cached (per thread); the caller controls when
+that happens.
 """
 
 from __future__ import annotations
@@ -33,30 +34,39 @@ class TraceStore:
     self.trace_dir = trace_dir.rstrip("/") or "/"
 
   def path(self, run_id: int, suffix: str = "") -> str:
+    """The path of trace ``run_id``'s file with ``suffix`` (``<dir>/<id><suffix>``)."""
     return os.path.join(self.trace_dir, "%d%s" % (run_id, suffix))
 
   def log_path(self, run_id: int) -> str:
+    """The change log, ``<id>``."""
     return self.path(run_id)
 
   def base_path(self, run_id: int) -> str:
+    """The module map, ``<id>_base``."""
     return self.path(run_id, "_base")
 
   def strace_path(self, run_id: int) -> str:
+    """The syscall text log, ``<id>_strace``."""
     return self.path(run_id, "_strace")
 
   def syscalls_path(self, run_id: int) -> str:
+    """The structured syscall log, ``<id>_syscalls.jsonl``."""
     return self.path(run_id, "_syscalls.jsonl")
 
   def meta_path(self, run_id: int) -> str:
+    """The metadata sidecar, ``<id>.meta.json``."""
     return self.path(run_id, ".meta.json")
 
   def tidmap_path(self, run_id: int) -> str:
+    """Which thread ran each clnum, ``<id>_tidmap`` (Task 16)."""
     return self.path(run_id, "_tidmap")
 
   def threads_path(self, run_id: int) -> str:
+    """The thread lifecycle events, ``<id>_threads.jsonl`` (Task 16)."""
     return self.path(run_id, "_threads.jsonl")
 
   def exists(self, run_id: int) -> bool:
+    """Whether trace ``run_id``'s change log exists."""
     return os.path.exists(self.log_path(run_id))
 
   def header(self, run_id: int) -> _log.LogHeader:
@@ -116,20 +126,33 @@ class Trace:
   def open(
     cls, store: TraceStore, run_id: int, static, arch: Arch | None = None, wait: bool = True
   ) -> Trace:  # type: ignore[no-untyped-def]
+    """Open trace ``run_id`` from ``store``.
+
+    Args:
+      store: The trace directory.
+      run_id: The trace's number.
+      static (Static | None): The binary's static view, for disassembly and base memory.
+      arch: The fallback arch for a trace without ``meta.json``.
+      wait: Return only once the log present now is indexed.
+    """
     handle = _db.open_trace(store.trace_dir, run_id, arch=arch, wait=wait)
     return cls(handle, run_id, store, static, handle_arch(handle, arch))
 
   # ---- queries -------------------------------------------------------
   def minclnum(self) -> int:
+    """The lowest clnum indexed so far."""
     return self.db.minclnum()
 
   def maxclnum(self) -> int:
+    """The highest clnum indexed so far."""
     return self.db.maxclnum()
 
   def registers(self, clnum: int = -1, tid: int | None = None) -> dict[str, int]:
+    """Register values at ``clnum`` by name; see :meth:`qira.core.db.TraceDB.registers`."""
     return self.db.registers(clnum, tid)
 
   def raw_registers(self, clnum: int = -1, tid: int | None = None) -> list[int]:
+    """The register vector at ``clnum`` by slot; see :meth:`qira.core.db.TraceDB.raw_registers`."""
     return self.db.raw_registers(clnum, tid)
 
   # ---- threads (Task 16) ---------------------------------------------
@@ -257,6 +280,7 @@ def handle_arch(handle: _db.TraceDB, fallback: Arch | None) -> Arch:
 
 
 def _read_syscalls_jsonl(path: str) -> list[Syscall]:
+  """Parse ``<id>_syscalls.jsonl`` (unparsable lines are skipped)."""
   out: list[Syscall] = []
   with open(path, errors="replace") as f:
     for line in f:
@@ -280,6 +304,7 @@ def _read_syscalls_jsonl(path: str) -> list[Syscall]:
 
 
 def _read_strace(path: str) -> list[Syscall]:
+  """Parse the ``<id>_strace`` text (``<clnum> <pid> <call> = <ret>`` lines); empty if absent."""
   if not os.path.exists(path):
     return []
   out: list[Syscall] = []

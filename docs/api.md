@@ -1,10 +1,18 @@
 # API reference
 
-The reference below is generated from the `src/qira` package docstrings by
-[mkdocstrings](https://mkdocstrings.github.io/). It currently covers the top-level package; it
-expands automatically as the modern core (`qira.core`, `qira.server`, `qira.cli`) is added in
-Stage 1D onward.
+The reference is generated from the docstrings (Google style) of the modern code by
+[mkdocstrings](https://mkdocstrings.github.io/), one page per public package:
 
-::: qira
-    options:
-      show_root_full_path: false
+| Page | Package | What it covers |
+|------|---------|----------------|
+| [qira](reference/qira.md) | `qira`, `qira.config`, `qira.cli` | Settings (`QIRA_*`) and the `qira-core` command line. |
+| [qira.core](reference/core.md) | `qira.core` | Architectures, binaries, the change log, `meta.json`, threads, trace queries and analyses. |
+| [qira.core.static](reference/static.md) | `qira.core.static` | The static analyser: disassembly, functions, blocks, names. |
+| [qira.core.tracers](reference/tracers.md) | `qira.core.tracers` | Tracer backends: the QEMU plugin, fork/replay, the traced program's environment. |
+| [qiradb](reference/qiradb.md) | `qiradb` | The trace database (`PyTrace`), from its type stub. |
+
+`qira.server` gets a page when it lands (Stage 2). The legacy backend (`qira.legacy`:
+`middleware/`, `static2/`, `web/`) is not documented: Task 6 removes it.
+
+Build the site with `uv sync --group docs && uv run --group docs mkdocs build` (output in
+`site/`).

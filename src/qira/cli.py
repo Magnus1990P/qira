@@ -1,9 +1,16 @@
-"""The ``qira`` command line (click).
+"""The core command line (click), installed as the ``qira-core`` console script.
 
-Task 10 adds ``qira trace BINARY [ARGS]...``, which drives the QEMU plugin backend to record a
-trace and its ``meta.json``. It is installed as the ``qira-core`` console script to avoid
-clobbering the legacy ``qira`` web launcher; Stage 2 unifies them (and Task 6 removes the legacy
-one). Run it as ``qira-core trace …`` or ``python -m qira.cli trace …``.
+Commands:
+
+* ``trace BINARY [ARGS]...`` records a trace with the QEMU plugin backend and writes its
+  ``meta.json`` (``--env NAME=VALUE`` adds to the program's minimal environment).
+* ``fork RUN_ID CLNUM`` re-runs trace ``RUN_ID``, replaying it up to ``CLNUM``, applies
+  ``--reg``/``--mem`` edits there and records the rest live as a new trace (Task 15).
+* ``info BINARY`` identifies a binary and summarises its static view.
+* ``show BINARY`` opens a recorded trace and prints a summary.
+
+It is named ``qira-core`` so as not to clobber the legacy ``qira`` web launcher; Stage 2 unifies
+them (and Task 6 removes the legacy one). Run it as ``qira-core …`` or ``python -m qira.cli …``.
 """
 
 from __future__ import annotations
@@ -17,6 +24,7 @@ from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
 
 def _config_with_overrides(trace_dir: str | None, asm_file: str | None = None) -> QiraConfig:
+  """The config from the environment, with ``--trace-dir``/``--asm`` applied when given."""
   config = QiraConfig.from_env()
   overrides: dict[str, object] = {}
   if trace_dir:
@@ -77,6 +85,11 @@ def trace(
 
 
 def _parse_assignments(values: tuple[str, ...], what: str) -> list[tuple[str, str]]:
+  """Split ``KEY=VALUE`` options into pairs.
+
+  Raises:
+    click.BadParameter: A value has no ``=``, or an empty key or value.
+  """
   out = []
   for v in values:
     key, sep, val = v.partition("=")

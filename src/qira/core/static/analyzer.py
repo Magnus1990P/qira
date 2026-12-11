@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 
 def analyze_functions(static: Static) -> None:
+  """Find the functions reachable from the entry point and from ``main`` (if a symbol names it)."""
   make_function_at(static, static["entry"])
   main = static.get_address_by_name("main")
   if main is not None:
@@ -26,6 +27,11 @@ def analyze_functions(static: Static) -> None:
 
 
 def make_function_at(static: Static, address: int, recurse: bool = True) -> None:
+  """Make a function starting at ``address`` and find its blocks, unless one is already there.
+
+  Names call targets ``sub_<addr>`` and jump targets ``loc_<addr>`` (unless already named) and
+  records their xrefs/crefs. With ``recurse``, also makes a function at each call target.
+  """
   if static[address]["function"] is not None:
     return
 
@@ -36,6 +42,7 @@ def make_function_at(static: Static, address: int, recurse: bool = True) -> None
   static["functions"].add(this_function)
 
   def disassemble(addr: int) -> list[tuple[int, int]]:
+    """Disassemble ``addr`` into this function, note its targets and return its dests."""
     d = static[addr]["instruction"]
     static[addr]["function"] = this_function
     for c, flag in d.dests():

@@ -1,5 +1,5 @@
 /*
- * libqira.so -- QIRA tracer as a QEMU TCG plugin (Tasks 5, 11, 11b, 12).
+ * libqira.so -- QIRA tracer as a QEMU TCG plugin (Tasks 5, 11, 11b, 12, 15, 16).
  *
  * Loads into unmodified upstream QEMU user-mode (`qemu-<arch> -plugin`), pinned to
  * QEMU 11.1.x / plugin API 7 (docs/tracer-assessment.md). Writes QIRA's legacy trace
