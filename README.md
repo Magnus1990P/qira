@@ -7,18 +7,25 @@
 
 ## Status
 
-This is the Python 3 fork of QIRA, being modernised to run on Debian 13. See
-[UPGRADE.md](UPGRADE.md) for the roadmap and what is done. Tasks 1, 3 and 5 are complete
-(Python 3 port, tracer decision, and the first QEMU 11.1 plugin tracer).
+This is the Python 3 fork of QIRA, being modernised to run on Debian 13. Done so far: the Python 3
+port (Task 1), the QEMU 11.1 plugin tracer replacing the QEMU 2.5 fork (Tasks 3, 5, 11, 12), the
+CI and golden fixtures (Stage 0), the qiradb wheel and conformance suite (Task 13), the new core
+package `qira.core` with its `qira-core` command (Tasks 10, 14), fork/replay (Task 15) and
+multithreaded programs (Task 16). Next is tracing Windows binaries under Wine (Task 17), then the
+FastAPI server (Stage 2) and the new UI (Stage 3). See [UPGRADE.md](UPGRADE.md) for the roadmap,
+what is in progress and the open issues.
 
 ## Supported OS
 
 <pre>
-Debian 13 (x86_64) is the supported host.
-The tracer is the QEMU 11.1 TCG plugin (tracers/qemu-plugin/, libqira.so); x86_64 only today.
-Other architectures still need the legacy QEMU fork and are not ported yet.
-Docker images for debian:13 and ubuntu:26.04 are defined in docker/ (not built in CI yet).
-Windows binaries are view-only (from a trace captured elsewhere) until Stage 1B.
+Host: Debian 13 (x86_64).
+Tracer: the QEMU 11.1 TCG plugin (tracers/qemu-plugin/, libqira.so), loaded into unmodified
+  qemu-user. Guest architectures: i386, x86_64, arm, aarch64, mips, mipsel, ppc, riscv64.
+  mips records instructions, memory and the pc only (QEMU exposes no mips registers to plugins);
+  register reads (R records) are derived for x86, arm and aarch64 only.
+Docker images for debian:13 and ubuntu:26.04 are defined in docker/ (a best-effort CI job builds
+  the debian:13 one).
+Windows binaries are view-only (from a trace captured elsewhere) until Stage 1B (Wine).
 </pre>
 
 ## Installing release
@@ -29,55 +36,91 @@ See instructions on [qira.me](http://qira.me/) to install 1.3
 
 QIRA is a [uv](https://docs.astral.sh/uv/) project. The development shell is defined with
 [devenv](https://devenv.sh/) (`devenv.nix`); with [direnv](https://direnv.net/) it is entered
-automatically and `.env` is loaded:
+automatically and `.env` is loaded. The shell provides Python 3.13, uv, the plugin-enabled
+`qemu-user` 11.1.x and what the plugin build needs.
 
 <pre>
-git clone https://github.com/geohot/qira.git
+git clone &lt;URL of this fork&gt; qira   # this fork, not upstream geohot/qira (Python 2 only)
 cd qira/
 cp .env.example .env # QIRA_* settings, edit as needed
 direnv allow         # or: devenv shell (runs uv sync: creates .venv and compiles qiradb)
-meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build   # build libqira.so (needed before ./qira can trace)
+meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build   # build libqira.so
 uv run pytest        # tests
-./qira /bin/ls /     # or: uv run qira /bin/ls /
+./qira /bin/ls /     # legacy web UI on port 3002; or: uv run qira /bin/ls /
 </pre>
 
-The devenv shell provides the plugin-enabled `qemu-user` 11.1.x; the plugin (`libqira.so`) is
-built from `tracers/qemu-plugin/`. Without it, `qira` can only open existing traces.
+Without the plugin, `qira` can only open existing traces. Meson and Ninja come from the uv `dev`
+group (in `.venv`). Without devenv you need `python3-dev`, `build-essential`, uv, glib headers
+(`libglib2.0-dev`, `pkg-config`) and a qemu-user 11.1 built with `--enable-plugins` (Debian's is
+static and cannot load plugins); run `uv sync` yourself, build the plugin with `uv run meson …`
+(`-Dqemu_plugin_include=<qemu prefix>/include`, which the devenv shell sets through
+`QEMU_PLUGIN_INCLUDE`), and pass the settings with `uv run --env-file .env qira …`.
 
-Without devenv you need `python3-dev`, `build-essential` and uv; run `uv sync` yourself and pass
-the settings with `uv run --env-file .env qira …`.
-
-Or install the `qira` command as a uv tool:
+Or install the commands as a uv tool:
 
 <pre>
 uv tool install .
 </pre>
 
 An installed copy looks for the tracer in `${XDG_DATA_HOME:-~/.local/share}/qira/tracers/`;
-nothing installs it there yet, so `uv tool install .` currently gives a `qira` that can only open
-existing traces until Task 4 adds the install step. For tracing, use the devenv shell above.
+nothing installs it there yet, so it can only open existing traces until Task 4 adds the install
+step. For tracing, use the devenv shell above. `install.sh` still targets Ubuntu 16.04 and needs
+sudo; don't use it (see [UPGRADE.md](UPGRADE.md) Task 4).
 
-Settings (environment variables, usually set in `.env`): `QIRA_TRACE_DIR` (default `/tmp/qira_logs`),
-`QIRA_ASM_FILE` (`/tmp/qira_asm`), `QIRA_STATIC_CACHE_DIR`. The QEMU plugin tracer takes its output
-paths as plugin arguments (`dir=`/`asm=`) and writes straight to the configured trace/asm paths;
-only the legacy per-arch binaries still hardcode `/tmp/qira_logs` and `/tmp/qira_asm`.
-`QIRA_TRACER_DIR` is no longer needed (the install location is used instead); `QIRA_LIBS_DIR` (the
-`libs/` folder from `fetchlibs.sh`) is legacy and goes away in Task 6.
+Docker: `docker/build.sh` builds the image (upstream QEMU 11.1.3 + `libqira.so` built from
+source), `docker/test.sh` runs the tests in it.
 
-`install.sh` still targets Ubuntu 16.04; see [UPGRADE.md](UPGRADE.md) Task 4.
+## Using it
+
+Two commands exist until Stage 2 merges them:
+
+* `qira BINARY [ARGS]` (`./qira`): the legacy launcher and web UI (port 3002, `--web-port`). It
+  traces with the plugin, but forking from the UI is not supported.
+* `qira-core`: the new core, no web UI.
+  * `qira-core trace BINARY [ARGS]` records a trace (and `<id>.meta.json`); `--trace-dir`,
+    `--asm`, `--env NAME=VALUE`.
+  * `qira-core fork RUN CLNUM [--reg NAME=VALUE] [--mem ADDR=HEX]` re-runs trace RUN up to CLNUM
+    (the program's syscalls are answered from the trace), applies the edits and runs on live. A
+    guest `fork()` gets its own trace.
+  * `qira-core info BINARY` identifies a binary (ELF, PE, Mach-O); `qira-core show BINARY RUN`
+    summarises a trace.
+
+A trace of a multithreaded program records which thread ran each instruction and when threads
+started and exited (`<id>_tidmap`, `<id>_threads.jsonl`); `qira.core` can follow one thread. The
+legacy UI shows the process view only. The Python API is documented in [docs/api.md](docs/api.md)
+(`uv sync --group docs && uv run --group docs mkdocs build`).
+
+Settings (environment variables, usually set in `.env`; see `.env.example`):
+
+* `QIRA_TRACE_DIR` (default `/tmp/qira_logs/`), `QIRA_ASM_FILE` (`/tmp/qira_asm`): where traces
+  and the disassembly go. The plugin takes them as `dir=`/`asm=` arguments.
+* `QIRA_STATIC_CACHE_DIR`: the static analyser's name cache.
+* `QIRA_TRACER_DIR`, `QIRA_QEMU_PLUGIN`: overrides for where `qemu/qemu-<arch>` and `libqira.so`
+  are found. By default a checkout uses its own `tracers/` (the Meson `build/` output) and an
+  installed copy `${XDG_DATA_HOME:-~/.local/share}/qira/tracers/`; `qemu-<arch>` on `PATH` is used
+  otherwise.
+* `QIRA_TRACE_LIBRARIES=1`: `qira-core` also traces shared-library code (`./qira` uses
+  `--tracelibraries`).
+* `QIRA_TRACE_ENV`: a traced program gets only the system's variables (`PATH`, `HOME`, `USER`,
+  `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), because its environment is stored in the trace;
+  list more variable names here (comma-separated) to pass them through.
+* `QIRA_LIBS_DIR`: the `libs/` folder from `fetchlibs.sh`; legacy, goes away in Task 6.
 
 ## Tests
 
 <pre>
-uv run pytest             # everything
+uv run pytest             # everything (tests/ and qiradb/tests/)
 uv run pytest -m unit     # quick unit level
 uv run pytest -m functional
-uv run pytest -m ui       # web UI in headless Firefox (Selenium)
+uv run pytest -m ui       # web UI in headless Firefox (Selenium, geckodriver from the devenv shell)
 uv run pytest --cov       # coverage of the qira package
+uv run pytest --benchmark-disable   # skip the qiradb benchmarks' timing runs
 </pre>
 
 Every test is marked `unit`, `functional` or `ui`; see the Testing strategy in
-[UPGRADE.md](UPGRADE.md).
+[UPGRADE.md](UPGRADE.md). Functional tests that need the plugin, a QEMU target or Firefox are
+skipped with the reason (`-ra`) when it is missing. Lint: `uv run pre-commit run --all-files`
+(ruff, mypy).
 
 ## Installation Extras (legacy)
 
@@ -167,8 +210,9 @@ u -- make undefined at iaddr
 ## Windows
 
 Windows binaries are currently **view-only**: QIRA can display a trace captured elsewhere (e.g.
-`tests_manual/windows/`), but cannot record on Windows yet. Tracing Windows binaries under Wine is
-planned for Stage 1B, and a Windows-native tracer (DynamoRIO) for Stage 5 (see
+`tests_manual/windows/`), and `qira-core info` identifies a PE file, but it cannot record one yet.
+Tracing Windows binaries under Wine inside the QEMU plugin is the next task (Task 17, a go/no-go
+spike), and a Windows-native tracer (DynamoRIO) is planned for Stage 5 (see
 [UPGRADE.md](UPGRADE.md)). The old Python 2.7 `install.bat` path is gone.
 
 

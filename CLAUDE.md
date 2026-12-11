@@ -14,6 +14,11 @@ Scope: recording Linux and Windows binaries. Other arches/features are out of sc
   a guest fork() gets its own trace. Threads (Task 16): per-vCPU plugin state, `<id>_tidmap` +
   `<id>_threads.jsonl`, meta.json format 2; qiradb/core take a `tid`. Build it with
   `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
+- Traced programs get a minimal environment (`core/tracers/guest_env.py`): only system variables,
+  plus `QIRA_TRACE_ENV` names and `qira-core trace --env`; it is stored in meta.json, so never pass
+  the whole shell environment (UPGRADE.md A10).
+- API reference: `docs/api.md` indexes one mkdocstrings page per package in `docs/reference/`;
+  add a page when a package lands (e.g. `qira.server`).
 - Don't run install.sh: it targets Ubuntu 16.04 and uses sudo.
 - Legacy reference: podman image qira-legacy. You can't run it; reference output is in samples/legacy/.
   Ask me to run anything else against it.
