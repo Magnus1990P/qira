@@ -1,4 +1,4 @@
-"""Tie a binary to its traces: identity, static view, and the trace store -- no threads.
+"""Tie a binary to its traces: identity, static view, and the trace store.
 
 Ports ``qira_program.Program`` to the core. Unlike the legacy class it starts no threads in the
 constructor (static analysis is run explicitly via :meth:`analyze`), creates no global

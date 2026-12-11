@@ -134,8 +134,8 @@ def _maybe_write_asm(
 
   The plugin writes ``<id>_asm`` via ``qemu_plugin_insn_disas``, but a ``qemu-user`` built
   without a disassembler (nixpkgs) produces nothing, so the file is empty. We already have the
-  capstone text for every executed pc, so we write it in the ``"<pc>:  <text>"`` form the
-  reader (``qira_program.read_asm_file``) expects. An asm file the plugin already populated is
+  capstone text for every executed pc, so we write it in the ``"<pc>:  <text>"`` form of the
+  legacy ``<id>_asm`` format (read by ``qira.legacy``'s ``read_asm_file`` until Task 6). An asm file the plugin already populated is
   left untouched.
   """
   asm_path = os.path.join(trace_dir, "%d_asm" % run_id)
