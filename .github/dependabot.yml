@@ -6,7 +6,8 @@ version: 2
 updates:
   # Python: the root uv.lock covers the whole workspace (qira + qiradb).
   - package-ecosystem: "uv"
-    directory: "/"
+    directories:
+      - "/"
     target-branch: "develop"
     schedule:
       interval: "weekly"
@@ -20,7 +21,8 @@ updates:
   # (ghcr.io/astral-sh/uv:0.13); BASE (debian:13 / ubuntu:26.04) and QEMU_TAG are build args
   # chosen on purpose and stay manual.
   - package-ecosystem: "docker"
-    directory: "/docker"
+    directories:
+      - "/docker"
     target-branch: "develop"
     schedule:
       interval: "weekly"
@@ -29,7 +31,8 @@ updates:
       prefix: "build(deps)"
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
     target-branch: "develop"
     schedule:
       interval: "weekly"
@@ -39,7 +42,8 @@ updates:
 
   # rev: pins in .pre-commit-config.yaml (ruff, mypy, hadolint, …).
   - package-ecosystem: "pre-commit"
-    directory: "/"
+    directories:
+      - "/"
     target-branch: "develop"
     schedule:
       interval: "weekly"
