@@ -41,3 +41,9 @@ def test_immutable_and_with_overrides():
     c.asm_file = "/x"
   c2 = c.with_overrides(asm_file="/x")
   assert c2.asm_file == "/x" and c.asm_file != "/x"
+
+
+def test_trace_env_names():
+  c = QiraConfig.from_env({"QIRA_TRACE_ENV": " FOO, ,BAR "})
+  assert c.trace_env == ("FOO", "BAR")
+  assert QiraConfig.from_env({}).trace_env == ()

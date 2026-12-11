@@ -19,6 +19,14 @@ def test_trace_command_help():
   assert res.exit_code == 0
   assert "--trace-dir" in res.output
   assert "--asm" in res.output
+  assert "--env" in res.output
+
+
+def test_trace_env_needs_name_equals_value():
+  from conftest import LOOP
+
+  res = CliRunner().invoke(cli, ["trace", "--env", "NOEQUALS", LOOP])
+  assert res.exit_code != 0 and "NAME=VALUE" in res.output
 
 
 def test_trace_missing_binary_errors():

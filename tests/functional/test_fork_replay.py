@@ -93,6 +93,38 @@ def parent(tmp_path, capfd):
   return backend, result, out
 
 
+# ---- environment ------------------------------------------------------------------------------
+
+
+@needs_qemu_x86_64
+def test_shell_secrets_stay_out_of_the_trace(tmp_path, monkeypatch):
+  monkeypatch.setenv("QIRA_TEST_TOKEN", "tok-do-not-store")
+  monkeypatch.setenv("LANG", "C.UTF-8")
+  backend = _backend(tmp_path)
+  result = backend.trace(
+    FORKTEST, stdin=subprocess.DEVNULL, seed=1, env_extra={"QIRA_TEST_SET": "chosen"}
+  )
+  meta = TraceMeta.load(str(tmp_path / ("%d.meta.json" % result.run_id)))
+  assert meta.env is not None
+  assert "QIRA_TEST_TOKEN" not in meta.env
+  assert (meta.env["LANG"], meta.env["QIRA_TEST_SET"]) == ("C.UTF-8", "chosen")
+  assert meta.env["PWD"] == meta.cwd
+  for f in tmp_path.iterdir():  # meta.json, the _env stack dump, every other trace file
+    if f.is_file():
+      assert b"tok-do-not-store" not in f.read_bytes(), f.name
+  assert b"QIRA_TEST_SET=chosen" in (tmp_path / ("%d_env" % result.run_id)).read_bytes()
+
+
+@needs_qemu_x86_64
+def test_trace_env_passes_a_named_variable(tmp_path, monkeypatch):
+  monkeypatch.setenv("QIRA_TEST_PASS", "wanted")
+  backend = QemuPluginBackend(
+    _backend(tmp_path).config.with_overrides(trace_env=("QIRA_TEST_PASS",))
+  )
+  result = backend.trace(FORKTEST, stdin=subprocess.DEVNULL, seed=1)
+  assert result.meta.env is not None and result.meta.env["QIRA_TEST_PASS"] == "wanted"
+
+
 # ---- guest fork() -----------------------------------------------------------------------------
 
 

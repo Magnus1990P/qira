@@ -9,7 +9,8 @@ aarch64, mips/mipsel, ppc, riscv64); a binary whose arch has no layout raises
 
 Fork/replay (Task 15). Every run is made reproducible: QEMU runs under ``setarch -R`` (host
 ASLR off, so the guest's mmap/stack layout is the same each time) with a ``-seed`` recorded in
-``meta.json``, together with the arguments, environment and working directory. :meth:`fork_at`
+``meta.json``, together with the arguments, environment and working directory. The environment
+is the minimal one from :mod:`.guest_env`, never the caller's whole shell environment. :meth:`fork_at`
 re-runs the program with all of these and the plugin's ``parent=``/``start_clnum=`` arguments:
 up to the fork point the plugin answers syscalls from the parent's ``<id>_replay`` record, then
 writes the ``<child>_mods`` edits into registers/memory and the run continues live. A guest
@@ -35,6 +36,7 @@ from qira.core import log as _log
 from qira.core import regaccess
 from qira.core.models import TraceMeta
 from qira.core.tracers.base import TraceResult, TracerBackend
+from qira.core.tracers.guest_env import guest_env
 
 logger = logging.getLogger(__name__)
 
@@ -167,13 +169,23 @@ class QemuPluginBackend(TracerBackend):
         env: Mapping[str, str] | None = None,
         cwd: str | None = None,
         seed: int | None = None,
+        env_extra: Mapping[str, str] | None = None,
     ) -> TraceResult:
         """Trace ``binary`` to completion.
 
-        ``env``/``cwd`` default to this process's; ``seed`` to a random one. All three are
-        recorded in ``meta.json`` so the trace can be forked (:meth:`fork_at`).
+        ``cwd`` defaults to this process's, ``seed`` to a random one. ``env`` is used as given;
+        without it the program gets :func:`.guest_env.guest_env` of this process's environment
+        (system variables, ``QIRA_TRACE_ENV`` names) plus ``env_extra``. All are recorded in
+        ``meta.json`` so the trace can be forked (:meth:`fork_at`).
         """
         binary = os.path.realpath(binary)
+        cwd = os.path.abspath(cwd or os.getcwd())
+        if env is None:
+            env = guest_env(
+                os.environ, passthrough=self.config.trace_env, extra=env_extra, cwd=cwd
+            )
+        elif env_extra:
+            env = {**env, **env_extra}
         meta = TraceMeta(
             tracer=self.name,
             arch="",
@@ -183,8 +195,8 @@ class QemuPluginBackend(TracerBackend):
             binary_path=binary,
             binary_sha1="",
             argv=list(args or []),
-            env=dict(os.environ if env is None else env),
-            cwd=os.path.abspath(cwd or os.getcwd()),
+            env=dict(env),
+            cwd=cwd,
             seed=secrets.randbelow(1 << 31) if seed is None else seed,
         )
         return self._run(meta, stdin=stdin)

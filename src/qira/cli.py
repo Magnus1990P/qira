@@ -37,12 +37,35 @@ def cli() -> None:
 @click.argument("args", nargs=-1)
 @click.option("--trace-dir", type=click.Path(file_okay=False), help="where to write the trace")
 @click.option("--asm", "asm_file", type=click.Path(dir_okay=False), help="disassembly output file")
-def trace(binary: str, args: tuple[str, ...], trace_dir: str | None, asm_file: str | None) -> None:
-  """Trace BINARY (with optional ARGS) using the QEMU plugin tracer."""
+@click.option(
+  "--env",
+  "envs",
+  multiple=True,
+  metavar="NAME=VALUE",
+  help="set a variable in the program's environment (recorded in meta.json)",
+)
+def trace(
+  binary: str,
+  args: tuple[str, ...],
+  trace_dir: str | None,
+  asm_file: str | None,
+  envs: tuple[str, ...],
+) -> None:
+  """Trace BINARY (with optional ARGS) using the QEMU plugin tracer.
+
+  The program gets only the system's variables (PATH, HOME, locale, ...), the names listed in
+  QIRA_TRACE_ENV, and --env settings: never the rest of this shell's environment.
+  """
   config = _config_with_overrides(trace_dir, asm_file)
+  extra = {}
+  for v in envs:
+    key, sep, val = v.partition("=")
+    if not sep or not key:
+      raise click.BadParameter("expected NAME=VALUE, got %r" % v, param_hint="--env")
+    extra[key] = val
 
   backend = QemuPluginBackend(config)
-  result = backend.trace(binary, list(args))
+  result = backend.trace(binary, list(args), env_extra=extra)
   meta = result.meta
   click.echo("trace %d written to %s" % (result.run_id, result.log_path))
   click.echo(

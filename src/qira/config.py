@@ -52,6 +52,8 @@ class QiraConfig:
   libs_dir: str  # QIRA_LIBS_DIR
   static_cache_dir: str  # QIRA_STATIC_CACHE_DIR
   trace_libraries: bool = False
+  # QIRA_TRACE_ENV: extra variable names a traced program inherits (see core/tracers/guest_env)
+  trace_env: tuple[str, ...] = ()
   web_port: int = 3002
   socat_port: int = 4000
 
@@ -69,6 +71,7 @@ class QiraConfig:
       libs_dir=_dir(env.get("QIRA_LIBS_DIR") or _default_dir("libs", env)),
       static_cache_dir=_dir(env.get("QIRA_STATIC_CACHE_DIR") or "/tmp/qira_static_cache/"),
       trace_libraries=_env_bool(env.get("QIRA_TRACE_LIBRARIES")),
+      trace_env=_env_names(env.get("QIRA_TRACE_ENV")),
     )
 
   def with_overrides(self, **changes: object) -> QiraConfig:
@@ -80,3 +83,7 @@ class QiraConfig:
 
 def _env_bool(value: str | None) -> bool:
   return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_names(value: str | None) -> tuple[str, ...]:
+  return tuple(n.strip() for n in (value or "").split(",") if n.strip())
