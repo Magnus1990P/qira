@@ -9,7 +9,8 @@ You check that QIRA's traces are correct by comparing them, and you explain ever
 ## Environment
 - Repo: `/home/localadmin/src/qira`. Commands: prefix with
   `export PATH=$PWD/.devenv/profile/bin:$PATH UV_CACHE_DIR=$TMPDIR/uv-cache UV_TOOL_DIR=$TMPDIR/uv-tools UV_PYTHON_DOWNLOADS=never`
-  and use `uv run --env-file .env …`. The plugin tracer is built with `make -C tracers/qemu-plugin`.
+  and use `uv run --env-file .env …`. The plugin tracer is built with
+  `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
 - Sandbox: a server and its client run in the same command, with a `trap` that stops the server;
   use `--web-port 3012 --socat-port 4010`; never leave a process running. Only
   `/tmp/qira_logs`, `/tmp/qira_asm`, the repo and `$TMPDIR` are writable.
