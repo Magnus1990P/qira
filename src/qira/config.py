@@ -1,107 +1,244 @@
-"""QIRA settings as a plain, immutable object (no module-level mutable globals).
+"""QIRA settings: one typed, immutable :class:`Settings` for the core, the server and the CLI.
 
-A carry-over of the ``QIRA_*`` environment mapping from ``middleware/qira_config.py``, plus the
-new ``QIRA_TRACE_ENV`` (variable names a traced program inherits), built once with
-:meth:`QiraConfig.from_env`. This is a stub: Stage 2 replaces it with
-pydantic-settings (the field names stay valid as aliases). The legacy module kept everything as
-module globals that ``qira.py`` mutated at runtime; here callers construct a config and pass it in.
+Built with pydantic-settings. Every field is read from a ``QIRA_*`` environment variable or a
+``.env`` file; the precedence is CLI option (passed as a keyword) > environment > ``.env`` >
+default. The names used since Task 1 (assumption A3: ``QIRA_TRACE_DIR``, ``QIRA_ASM_FILE``,
+``QIRA_STATIC_CACHE_DIR``, ``QIRA_TRACER_DIR``, ``QIRA_LIBS_DIR``, ``QIRA_QEMU_PLUGIN``,
+``QIRA_TRACE_LIBRARIES``, ``QIRA_TRACE_ENV``) all keep working, as field names or aliases.
+
+The model is flat (one variable per field) rather than nested as first sketched in UPGRADE.md §4:
+the A3 names are flat, and pydantic-settings cannot alias a top-level variable to a nested field.
+
+Example:
+  >>> s = Settings(_env_file=None, trace_dir="/data/traces")
+  >>> s.trace_dir
+  PosixPath('/data/traces')
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from collections.abc import Mapping
+from ipaddress import IPv4Address
 from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from dotenv import dotenv_values
+from pydantic import (
+  AliasChoices,
+  Field,
+  IPvAnyAddress,
+  PositiveInt,
+  field_validator,
+  model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+Port = Annotated[int, Field(ge=1, le=65535)]
+"""A TCP port number."""
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+"""A :mod:`logging` level name."""
+
+ENV_PREFIX = "QIRA_"
 
 
-def _dir(value: str) -> str:
-  """Normalise a directory used as a path prefix, keeping a trailing separator."""
-  return os.path.join(value, "")
-
-
-def _data_dir(environ: dict[str, str]) -> str:
+def _data_dir() -> Path:
   """The per-user data dir: ``$XDG_DATA_HOME/qira``, else ``~/.local/share/qira``."""
-  base = environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-  return os.path.join(base, "qira")
+  base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+  return Path(base) / "qira"
 
 
-def _default_dir(name: str, environ: dict[str, str]) -> str:
-  """``<name>/`` next to the package in a checkout, else in the per-user data dir."""
-  pkgdir = Path(__file__).resolve().parent  # src/qira
-  checkout = pkgdir.parent.parent  # repo root (src/qira -> src -> repo)
+def _default_dir(name: str) -> Path:
+  """``<name>/`` at the root of a checkout, else in the per-user data dir."""
+  checkout = Path(__file__).resolve().parent.parent.parent  # src/qira -> src -> repo
   if (checkout / "tracers").is_dir():
-    return str(checkout / name)
-  return os.path.join(_data_dir(environ), name)
+    return checkout / name
+  return _data_dir() / name
 
 
-def _default_plugin(tracer_dir: str) -> str:
+def _default_plugin(tracer_dir: Path) -> Path:
   """``libqira.so``: the meson ``build/`` output in a checkout, else the installed copy."""
-  pdir = os.path.join(tracer_dir, "qemu-plugin")
-  built = os.path.join(pdir, "build", "libqira.so")
-  if os.path.exists(built):
+  built = tracer_dir / "qemu-plugin" / "build" / "libqira.so"
+  if built.exists():
     return built
-  return os.path.join(pdir, "libqira.so")
+  return tracer_dir / "qemu-plugin" / "libqira.so"
 
 
-@dataclass(frozen=True)
-class QiraConfig:
-  """Immutable QIRA settings (paths, ports, flags).
+def _names(value: Any) -> Any:
+  """A comma-separated string as a tuple of names (blanks dropped); other values unchanged."""
+  if isinstance(value, str):
+    return tuple(n.strip() for n in value.split(",") if n.strip())
+  return value
+
+
+def _aliases(field: str, *legacy: str) -> AliasChoices:
+  """Accept ``QIRA_<FIELD>`` plus the ``legacy`` variable names."""
+  return AliasChoices(ENV_PREFIX + field.upper(), *legacy)
+
+
+class Settings(BaseSettings):
+  """Immutable QIRA settings (paths, ports, flags), read from ``QIRA_*`` variables.
+
+  Build it with ``Settings()`` (environment + ``.env`` in the working directory), with keyword
+  overrides for CLI options, or ``Settings(_env_file=None)`` to ignore ``.env``. Change a copy
+  with :meth:`with_overrides`.
 
   Attributes:
-    trace_file_base: ``QIRA_TRACE_DIR``, the directory prefix for ``<id>``, ``<id>_strace``, ...
-    asm_file: ``QIRA_ASM_FILE``, where the plugin writes the disassembly.
-    tracer_dir: ``QIRA_TRACER_DIR``, holds ``qemu/qemu-<arch>`` and the plugin.
-    qemu_plugin: ``QIRA_QEMU_PLUGIN``, the path to ``libqira.so``.
-    libs_dir: ``QIRA_LIBS_DIR``.
-    static_cache_dir: ``QIRA_STATIC_CACHE_DIR``, the static analyser's name cache.
-    trace_libraries: ``QIRA_TRACE_LIBRARIES``, also trace shared-library code.
-    trace_env: ``QIRA_TRACE_ENV``, extra variable names a traced program inherits (see
-      [guest_env][qira.core.tracers.guest_env]).
-    web_port: The web UI port.
-    socat_port: The legacy socat port.
+    trace_dir: ``QIRA_TRACE_DIR``: where the numbered traces and their sidecars live.
+    asm_file: ``QIRA_ASM_FILE``: where the plugin writes its disassembly (its directory is passed
+      to the plugin as ``asm=``).
+    cache_dir: ``QIRA_CACHE_DIR`` or ``QIRA_STATIC_CACHE_DIR``: the static analyser's name cache.
+    tracer_dir: ``QIRA_TRACER_DIR``: holds ``qemu/qemu-<arch>`` and ``qemu-plugin/``. Default: the
+      checkout's ``tracers/``, else ``$XDG_DATA_HOME/qira/tracers``.
+    qemu_plugin: ``QIRA_QEMU_PLUGIN``: ``libqira.so``. Default: the meson build in the tracer dir,
+      else ``<tracer_dir>/qemu-plugin/libqira.so``.
+    libs_dir: ``QIRA_LIBS_DIR``: guest libraries for foreign-arch binaries.
+    trace_libraries: ``QIRA_TRACE_LIBRARIES``: also trace shared-library code.
+    trace_env: ``QIRA_TRACE_ENV``: extra variable names a traced program inherits, comma-separated
+      (see [guest_env][qira.core.tracers.guest_env]).
+    host: ``QIRA_HOST``: the address the server binds to.
+    port: ``QIRA_PORT`` (or ``QIRA_WEB_PORT``): the web/API port.
+    socat_port: ``QIRA_SOCAT_PORT``: the port a ``--server`` run listens on; the fork port is
+      :attr:`fork_port`, one above it.
+    with_static: ``QIRA_WITH_STATIC``: run static analysis when a program is opened.
+    cors_origins: ``QIRA_CORS_ORIGINS``: origins allowed to call the API, comma-separated.
+    log_level: ``QIRA_LOG_LEVEL``: the logging level name.
+    max_runs: ``QIRA_MAX_RUNS``: how many traced runs may execute at once.
   """
 
-  trace_file_base: str  # QIRA_TRACE_DIR, dir prefix for <id>, <id>_strace, …
-  asm_file: str  # QIRA_ASM_FILE
-  tracer_dir: str  # QIRA_TRACER_DIR, holds qemu/qemu-<arch> and the plugin
-  qemu_plugin: str  # QIRA_QEMU_PLUGIN, path to libqira.so
-  libs_dir: str  # QIRA_LIBS_DIR
-  static_cache_dir: str  # QIRA_STATIC_CACHE_DIR
+  model_config = SettingsConfigDict(
+    env_prefix=ENV_PREFIX,
+    env_file=".env",
+    env_file_encoding="utf-8",
+    extra="ignore",
+    frozen=True,
+    populate_by_name=True,
+    validate_default=True,
+  )
+
+  trace_dir: Path = Path("/tmp/qira_logs")
+  asm_file: Path = Path("/tmp/qira_asm")
+  cache_dir: Path = Field(
+    default=Path("/tmp/qira_static_cache"),
+    validation_alias=_aliases("cache_dir", "QIRA_STATIC_CACHE_DIR"),
+  )
+  tracer_dir: Path = Field(default_factory=lambda: _default_dir("tracers"))
+  qemu_plugin: Path | None = None  # resolved from tracer_dir by _resolve_plugin
+  libs_dir: Path = Field(default_factory=lambda: _default_dir("libs"))
   trace_libraries: bool = False
-  # QIRA_TRACE_ENV: extra variable names a traced program inherits (see core/tracers/guest_env)
-  trace_env: tuple[str, ...] = ()
-  web_port: int = 3002
-  socat_port: int = 4000
+  trace_env: Annotated[tuple[str, ...], NoDecode] = ()
 
+  host: IPvAnyAddress = IPv4Address("127.0.0.1")
+  port: Port = Field(default=3002, validation_alias=_aliases("port", "QIRA_WEB_PORT"))
+  socat_port: Annotated[int, Field(ge=1, le=65534)] = 4000
+  with_static: bool = False
+  cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
+  log_level: LogLevel = "INFO"
+  max_runs: PositiveInt = 4
+
+  @field_validator("trace_env", "cors_origins", mode="before")
   @classmethod
-  def from_env(cls, environ: dict[str, str] | None = None) -> QiraConfig:
-    """Build a config from ``QIRA_*`` environment variables (defaults match the legacy ones)."""
-    env = dict(os.environ if environ is None else environ)
-    tracer_dir = _dir(env.get("QIRA_TRACER_DIR") or _default_dir("tracers", env))
-    default_trace = "c:/qiratmp" if os.name == "nt" else "/tmp/qira_logs/"
-    return cls(
-      trace_file_base=_dir(env.get("QIRA_TRACE_DIR") or default_trace),
-      asm_file=env.get("QIRA_ASM_FILE") or "/tmp/qira_asm",
-      tracer_dir=tracer_dir,
-      qemu_plugin=(env.get("QIRA_QEMU_PLUGIN") or _default_plugin(tracer_dir)),
-      libs_dir=_dir(env.get("QIRA_LIBS_DIR") or _default_dir("libs", env)),
-      static_cache_dir=_dir(env.get("QIRA_STATIC_CACHE_DIR") or "/tmp/qira_static_cache/"),
-      trace_libraries=_env_bool(env.get("QIRA_TRACE_LIBRARIES")),
-      trace_env=_env_names(env.get("QIRA_TRACE_ENV")),
-    )
+  def _split_names(cls, value: Any) -> Any:
+    """Read ``A,B`` from the environment as ``("A", "B")``."""
+    return _names(value)
 
-  def with_overrides(self, **changes: object) -> QiraConfig:
-    """Return a copy with some fields replaced (config stays immutable)."""
-    from dataclasses import replace
+  @field_validator("log_level", mode="before")
+  @classmethod
+  def _upper_level(cls, value: Any) -> Any:
+    """Accept ``info`` as well as ``INFO``."""
+    return value.strip().upper() if isinstance(value, str) else value
 
-    return replace(self, **changes)  # type: ignore[arg-type]
+  @field_validator("trace_dir", "asm_file", "cache_dir", "tracer_dir", "libs_dir", "qemu_plugin")
+  @classmethod
+  def _expand(cls, value: Path | None) -> Path | None:
+    """Expand ``~`` so ``QIRA_TRACE_DIR=~/traces`` works as in a shell."""
+    return value.expanduser() if value is not None else None
+
+  @model_validator(mode="after")
+  def _resolve_plugin(self) -> Settings:
+    """Fill :attr:`qemu_plugin` from :attr:`tracer_dir` when it was not set."""
+    if self.qemu_plugin is None:
+      object.__setattr__(self, "qemu_plugin", _default_plugin(self.tracer_dir))
+    return self
+
+  @property
+  def plugin(self) -> Path:
+    """The resolved ``libqira.so`` path (never ``None``)."""
+    assert self.qemu_plugin is not None  # set by _resolve_plugin
+    return self.qemu_plugin
+
+  @property
+  def fork_port(self) -> int:
+    """The port for forks of a ``--server`` run: :attr:`socat_port` + 1."""
+    return self.socat_port + 1
+
+  @property
+  def bind_host(self) -> str:
+    """:attr:`host` as a string for socket APIs."""
+    return str(self.host)
+
+  def with_overrides(self, **changes: Any) -> Settings:
+    """Return a validated copy with some fields replaced (the settings stay immutable).
+
+    Raises:
+      pydantic.ValidationError: A new value is invalid.
+    """
+    data = self.model_dump()
+    if "tracer_dir" in changes and "qemu_plugin" not in changes:
+      data["qemu_plugin"] = None  # re-derive the plugin from the new tracer dir
+    data.update(changes)
+    return type(self).model_validate(data)
 
 
-def _env_bool(value: str | None) -> bool:
-  """True for ``1``/``true``/``yes``/``on`` (any case, surrounding space ignored)."""
-  return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+def env_names(field: str) -> tuple[str, ...]:
+  """The environment variable names that set ``field`` (``QIRA_<FIELD>`` first).
+
+  Raises:
+    KeyError: ``field`` is not a settings field.
+  """
+  info = Settings.model_fields[field]
+  alias = info.validation_alias
+  if isinstance(alias, AliasChoices):
+    return tuple(str(a) for a in alias.choices)
+  return (ENV_PREFIX + field.upper(),)
 
 
-def _env_names(value: str | None) -> tuple[str, ...]:
-  """A comma-separated list of names as a tuple (blanks dropped)."""
-  return tuple(n.strip() for n in (value or "").split(",") if n.strip())
+def value_sources(
+  options: Mapping[str, Any] | None = None,
+  env_file: str | os.PathLike[str] | None = ".env",
+  environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+  """Where each setting's value comes from, in precedence order.
+
+  Args:
+    options: The fields given as CLI options (keyword overrides); ``None`` values are ignored.
+    env_file: The ``.env`` file the settings were read with, or ``None``.
+    environ: The environment (default: ``os.environ``).
+
+  Returns:
+    For each field, ``"option"``, ``"environment (NAME)"``, ``"<env_file> (NAME)"`` or
+    ``"default"``.
+  """
+  given = {k for k, v in (options or {}).items() if v is not None}
+  env = {k.upper() for k in (os.environ if environ is None else environ)}
+  dotenv: set[str] = set()
+  if env_file is not None and os.path.isfile(env_file):
+    dotenv = {k.upper() for k, v in dotenv_values(env_file).items() if v is not None}
+  out = {}
+  for field in Settings.model_fields:
+    names = env_names(field)
+    in_env = next((n for n in names if n in env), None)
+    in_dotenv = next((n for n in names if n in dotenv), None)
+    if field in given:
+      out[field] = "option"
+    elif in_env:
+      out[field] = "environment (%s)" % in_env
+    elif in_dotenv:
+      out[field] = "%s (%s)" % (os.fspath(env_file or ""), in_dotenv)
+    else:
+      out[field] = "default"
+  return out
+
+
+__all__ = ["LogLevel", "Port", "Settings", "env_names", "value_sources"]

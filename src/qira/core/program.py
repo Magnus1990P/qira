@@ -9,7 +9,7 @@ back through :class:`~qira.core.trace.Trace`.
 
 from __future__ import annotations
 
-from qira.config import QiraConfig
+from qira.config import Settings
 from qira.core import arch as _arch
 from qira.core import binary as _binary
 from qira.core.arch import Arch
@@ -21,12 +21,12 @@ from qira.core.trace import Trace, TraceStore
 class Program:
   """A binary and the traces recorded from it."""
 
-  def __init__(self, binary_path: str, config: QiraConfig | None = None, debug: int = 0):
-    self.config = config or QiraConfig.from_env()
+  def __init__(self, binary_path: str, config: Settings | None = None, debug: int = 0):
+    self.config = config or Settings()
     self.binary: BinaryInfo = _binary.identify(binary_path)
     self.arch: Arch = _arch.by_name(self.binary.arch)
-    self.static = Static(binary_path, debug=debug, cache_dir=self.config.static_cache_dir)
-    self.store = TraceStore(self.config.trace_file_base)
+    self.static = Static(binary_path, debug=debug, cache_dir=str(self.config.cache_dir))
+    self.store = TraceStore(str(self.config.trace_dir))
 
   @property
   def path(self) -> str:

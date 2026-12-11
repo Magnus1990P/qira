@@ -11,7 +11,7 @@ import os
 import pytest
 from conftest import FIXTURES, LOOP
 
-from qira.config import QiraConfig
+from qira.config import Settings
 from qira.core import analysis
 from qira.core.program import Program
 
@@ -22,7 +22,7 @@ GOLDEN = os.path.join(FIXTURES, "golden", "loop")
 
 @pytest.fixture
 def program():
-  config = QiraConfig.from_env().with_overrides(trace_file_base=GOLDEN + "/")
+  config = Settings(_env_file=None, trace_dir=GOLDEN)
   return Program(LOOP, config=config)
 
 

@@ -5,8 +5,8 @@ import os
 import pytest
 from click.testing import CliRunner
 
-from qira.cli import cli
-from qira.config import QiraConfig
+from qira.cli.main import cli
+from qira.config import Settings
 from qira.core import arch as _arch
 from qira.core import log
 from qira.core.models import TraceMeta
@@ -20,7 +20,7 @@ V, W, M = log.IS_VALID, log.IS_WRITE, log.IS_MEM
 
 @pytest.fixture
 def backend(tmp_path, monkeypatch):
-  config = QiraConfig.from_env().with_overrides(trace_file_base=str(tmp_path) + "/")
+  config = Settings(_env_file=None, trace_dir=tmp_path)
   b = QemuPluginBackend(config)
   monkeypatch.setattr(b, "_find_qemu", lambda target: "/opt/qemu/bin/qemu-" + target)
   return b

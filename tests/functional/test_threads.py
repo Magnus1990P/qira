@@ -26,13 +26,13 @@ import subprocess
 import pytest
 from conftest import FIXTURES
 
-from qira.config import QiraConfig
+from qira.config import Settings
 from qira.core import log
 from qira.core.program import Program
 from qira.core.threads import TidMap, read_thread_events
 from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
-_plugin = QiraConfig.from_env().qemu_plugin
+_plugin = Settings(_env_file=None).plugin
 SEEDS = [0x1000, 0x2000, 0x3000]  # main thread, first pthread, second pthread
 
 pytestmark = [
@@ -47,9 +47,7 @@ def _binary(arch):
 
 
 def _config(tmp_path):
-  return QiraConfig.from_env().with_overrides(
-    trace_file_base=str(tmp_path) + "/", asm_file=str(tmp_path / "asm")
-  )
+  return Settings(_env_file=None, trace_dir=tmp_path, asm_file=tmp_path / "asm")
 
 
 def _trace(tmp_path, arch):

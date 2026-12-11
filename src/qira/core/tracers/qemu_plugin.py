@@ -35,7 +35,7 @@ import subprocess
 from collections.abc import Mapping
 from typing import IO
 
-from qira.config import QiraConfig
+from qira.config import Settings
 from qira.core import arch as _arch
 from qira.core import log as _log
 from qira.core import regaccess
@@ -79,13 +79,13 @@ class QemuPluginBackend(TracerBackend):
 
     name = "qemu-plugin"
 
-    def __init__(self, config: QiraConfig):
+    def __init__(self, config: Settings):
         self.config = config
 
     # ---- helpers -------------------------------------------------------
     def _log_dir(self) -> str:
-        """The trace directory (``trace_file_base`` without its trailing separator)."""
-        return self.config.trace_file_base.rstrip("/") or "/"
+        """The trace directory (``Settings.trace_dir``) as a string."""
+        return str(self.config.trace_dir)
 
     def _path(self, run_id: int, suffix: str = "") -> str:
         """The path of trace ``run_id``'s file with ``suffix``."""
@@ -161,7 +161,7 @@ class QemuPluginBackend(TracerBackend):
         arch = self.resolve_arch(binary)
         qemu_bin = self._find_qemu(arch.qemu_target)
         spec = "%s,dir=%s,run=%d,asm=%s" % (
-            self.config.qemu_plugin,
+            self.config.plugin,
             self._log_dir(),
             run_id,
             self.config.asm_file,

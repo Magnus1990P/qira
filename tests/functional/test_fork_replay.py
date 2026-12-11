@@ -21,8 +21,8 @@ import pytest
 from click.testing import CliRunner
 from conftest import FIXTURES
 
-from qira.cli import cli
-from qira.config import QiraConfig
+from qira.cli.main import cli
+from qira.config import Settings
 from qira.core import log
 from qira.core.models import TraceMeta
 from qira.core.threads import read_thread_events, read_tidmap
@@ -30,7 +30,7 @@ from qira.core.trace import TraceStore
 from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
 FORKTEST = os.path.join(FIXTURES, "bin", "x86_64", "forktest")
-_plugin = QiraConfig.from_env().qemu_plugin
+_plugin = Settings(_env_file=None).plugin
 
 pytestmark = [
   pytest.mark.functional,
@@ -43,9 +43,7 @@ needs_qemu_x86_64 = pytest.mark.skipif(
 
 
 def _backend(tmp_path):
-  config = QiraConfig.from_env().with_overrides(
-    trace_file_base=str(tmp_path) + "/", asm_file=str(tmp_path / "asm")
-  )
+  config = Settings(_env_file=None, trace_dir=tmp_path, asm_file=tmp_path / "asm")
   return QemuPluginBackend(config)
 
 
