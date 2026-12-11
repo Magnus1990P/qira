@@ -21,12 +21,12 @@ from qira.core.models import ArchInfo, TraceMeta
 from qiradb import PyTrace
 
 if TYPE_CHECKING:  # a TypedDict that only exists in the extension's type stub
-  from qiradb.qiradb import Change
+  from qiradb.qiradb import Change, ThreadSummary
 
 _LATEST = -1  # clnum sentinel meaning "the most recent value"
 
 # meta.json format versions this reader understands (2 = threads, Stage 1E / Task 16)
-SUPPORTED_FORMAT_VERSIONS = frozenset({1})
+SUPPORTED_FORMAT_VERSIONS = frozenset({1, 2})
 
 
 def _meta_path(trace_dir: str, run_id: int) -> str:
@@ -34,20 +34,22 @@ def _meta_path(trace_dir: str, run_id: int) -> str:
 
 
 def _log_tail(log_path: str) -> tuple[int, int] | None:
-  """The last clnum in the log and how many records of it qiradb must have indexed.
+  """The last instruction's clnum in the log and how many of its records qiradb must index.
 
-  Returns ``(clnum, count)`` where ``count`` is the number of records from that clnum's ``I``
-  record to the end of the log (what ``fetch_changes_by_clnum(clnum)`` returns once it is fully
-  indexed), ``count == 0`` when the last clnum has no ``I`` record (``(0, 0)`` when the log has
-  an invalid or truncated record, so only one ingest pass can be waited for), or ``None`` for an
-  empty log.
+  Returns ``(clnum, count)`` where ``clnum`` is that of the last ``I`` record and ``count`` the
+  number of records of that clnum from the ``I`` record to the end of the log (what
+  ``fetch_changes_by_clnum(clnum)`` returns once they are indexed). In a multithreaded log
+  (format 2) records of earlier clnums can follow it; they are not counted. ``count == 0`` (and
+  ``clnum`` the highest one) when records of a later clnum without an ``I`` record follow it or
+  the log has no ``I`` record (``(0, 0)`` when it has an invalid or truncated record, so only
+  one ingest pass can be waited for), or ``None`` for an empty log.
   Only the records present now are considered; a live trace may grow after this.
   """
   with open(log_path, "rb") as f:
     entries = _log.get_log_length(f)
     if not entries or entries <= 1:
       return None
-    # walk back from the end in chunks until the start of the last clnum's records
+    # walk back from the end in chunks until the last I record
     end = entries
     tail: list[_log.Change] = []
     while end > 1:
@@ -56,18 +58,16 @@ def _log_tail(log_path: str) -> tuple[int, int] | None:
       if len(chunk) != end - start:  # an invalid/short record: no probe, wait for one pass
         return (0, 0)
       tail = chunk + tail
-      if tail[0][2] != tail[-1][2]:
+      if any(flags & _log.IS_START for _a, _d, _c, flags in chunk):
         break
       end = start
-  last = tail[-1][2]
-  count = 0
-  for _address, _data, clnum, flags in reversed(tail):
-    if clnum != last:
-      return (last, 0)  # the last clnum has no I record
-    count += 1
-    if flags & _log.IS_START and flags & _log.IS_VALID:
-      return (last, count)
-  return (last, 0)
+  for i in range(len(tail) - 1, -1, -1):
+    if tail[i][3] & _log.IS_START:
+      last = max(rec[2] for rec in tail[i:])
+      if last != tail[i][2]:
+        return (last, 0)  # records of a later clnum without an I record
+      return (last, sum(1 for rec in tail[i:] if rec[2] == last))
+  return (max(rec[2] for rec in tail), 0)  # no I record
 
 
 class TraceDB:
@@ -121,35 +121,48 @@ class TraceDB:
   def maxclnum(self) -> int:
     return self._db.get_maxclnum()
 
-  def registers(self, clnum: int = _LATEST) -> dict[str, int]:
-    """Register values at ``clnum`` keyed by name (padding slots dropped)."""
-    values = self._db.fetch_registers(clnum)
+  def registers(self, clnum: int = _LATEST, tid: int | None = None) -> dict[str, int]:
+    """Register values at ``clnum`` keyed by name (padding slots dropped).
+
+    With ``tid``, thread ``tid``'s own registers (its last writes at or before ``clnum``);
+    without, the last writes by any thread.
+    """
+    values = self._db.fetch_registers(clnum, tid)
     names = self.arch.register_names
     return {name: values[i] for i, name in enumerate(names) if name is not None}
 
-  def raw_registers(self, clnum: int = _LATEST) -> list[int]:
+  def raw_registers(self, clnum: int = _LATEST, tid: int | None = None) -> list[int]:
     """The full register vector at ``clnum`` by slot index (padding slots included).
 
     Analyses that map a register *change* back to its slot (``address // register_size``)
     need the index-aligned list, not the name-keyed dict :meth:`registers` returns.
     """
-    return list(self._db.fetch_registers(clnum))
+    return list(self._db.fetch_registers(clnum, tid))
 
   def memory(self, clnum: int, address: int, length: int) -> list[int | None]:
     """``length`` bytes at ``address`` (``None`` where never written in the trace)."""
     raw = self._db.fetch_memory(clnum, address, length)
     return [(b & 0xFF) if (b & 0x100) else None for b in raw]
 
-  def changes(self, clnum: int, limit: int = 0) -> list[Change]:
-    return self._db.fetch_changes_by_clnum(clnum, limit)
+  def changes(self, clnum: int, limit: int = 0, tid: int | None = None) -> list[Change]:
+    """The records of ``clnum`` (none if ``tid`` is given and another thread ran it)."""
+    return self._db.fetch_changes_by_clnum(clnum, limit, tid)
+
+  def tid(self, clnum: int) -> int | None:
+    """The thread that ran ``clnum``, or ``None`` for a trace without a ``_tidmap``."""
+    return self._db.fetch_tid(clnum)
+
+  def threads(self) -> list[ThreadSummary]:
+    """qiradb's per-thread runs (tid, first/last clnum, instructions, switches)."""
+    return self._db.get_threads()
 
   def pmaps(self) -> dict[int, str]:
     return self._db.get_pmaps()
 
   def clnums_by_address(
-    self, address: int, ttype: str, start: int, end: int, limit: int
+    self, address: int, ttype: str, start: int, end: int, limit: int, tid: int | None = None
   ) -> list[int]:
-    return self._db.fetch_clnums_by_address_and_type(address, ttype, start, end, limit)
+    return self._db.fetch_clnums_by_address_and_type(address, ttype, start, end, limit, tid)
 
 
 def archinfo_from_arch(a: Arch) -> ArchInfo:

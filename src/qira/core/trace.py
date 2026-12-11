@@ -18,8 +18,9 @@ from typing import TYPE_CHECKING
 from qira.core import analysis as _analysis
 from qira.core import db as _db
 from qira.core import log as _log
+from qira.core import threads as _threads
 from qira.core.arch import Arch
-from qira.core.models import Syscall
+from qira.core.models import Syscall, ThreadInfo
 
 if TYPE_CHECKING:
   from qira.core.static.store import Static
@@ -48,6 +49,12 @@ class TraceStore:
 
   def meta_path(self, run_id: int) -> str:
     return self.path(run_id, ".meta.json")
+
+  def tidmap_path(self, run_id: int) -> str:
+    return self.path(run_id, "_tidmap")
+
+  def threads_path(self, run_id: int) -> str:
+    return self.path(run_id, "_threads.jsonl")
 
   def exists(self, run_id: int) -> bool:
     return os.path.exists(self.log_path(run_id))
@@ -102,7 +109,7 @@ class Trace:
     self.store = store
     self.static: Static = static
     self.arch = arch
-    self._analysis: Analysis | None = None
+    self._analysis: dict[int | None, Analysis] = {}
     self.load_base_memory()
 
   @classmethod
@@ -119,11 +126,33 @@ class Trace:
   def maxclnum(self) -> int:
     return self.db.maxclnum()
 
-  def registers(self, clnum: int = -1) -> dict[str, int]:
-    return self.db.registers(clnum)
+  def registers(self, clnum: int = -1, tid: int | None = None) -> dict[str, int]:
+    return self.db.registers(clnum, tid)
 
-  def raw_registers(self, clnum: int = -1) -> list[int]:
-    return self.db.raw_registers(clnum)
+  def raw_registers(self, clnum: int = -1, tid: int | None = None) -> list[int]:
+    return self.db.raw_registers(clnum, tid)
+
+  # ---- threads (Task 16) ---------------------------------------------
+  def tid(self, clnum: int) -> int | None:
+    """The thread that ran ``clnum`` (``None`` for a one-thread, format 1 trace)."""
+    return self.db.tid(clnum)
+
+  def threads(self) -> list[ThreadInfo]:
+    """The trace's threads, in the order they first ran.
+
+    From ``_threads.jsonl`` (spawn, exit, parent) and the ``_tidmap`` runs. A trace without them
+    (format 1, legacy) is one thread: the log header's pid.
+    """
+    events_path = self.store.threads_path(self.run_id)
+    events = _threads.read_thread_events(events_path) if os.path.exists(events_path) else []
+    tidmap = _threads.TidMap.load(self.store.tidmap_path(self.run_id))
+    pid: int | None = None
+    if not events and not tidmap:
+      try:
+        pid = self.store.header(self.run_id).pid
+      except (OSError, ValueError):
+        pid = None
+    return _threads.thread_list(events, tidmap, self.minclnum(), self.maxclnum(), pid)
 
   def memory(self, clnum: int, address: int, length: int, fill_static: bool = True):  # type: ignore[no-untyped-def]
     """``length`` bytes at ``address``: trace values, with static base memory filling gaps."""
@@ -145,18 +174,22 @@ class Trace:
     return _read_strace(self.store.strace_path(self.run_id))
 
   # ---- analysis (lazy, no thread) ------------------------------------
-  def analyse(self, force: bool = False) -> Analysis:
-    """Compute (and cache) the flow, call-depth map, timeline picture for this trace."""
-    if self._analysis is not None and not force:
-      return self._analysis
+  def analyse(self, force: bool = False, tid: int | None = None) -> Analysis:
+    """Compute (and cache) the flow, call-depth map, timeline picture for this trace.
+
+    With ``tid``, for that thread's instructions only (the other clnums are gaps).
+    """
+    cached = self._analysis.get(tid)
+    if cached is not None and not force:
+      return cached
     mn, mx = self.minclnum(), self.maxclnum()
-    flow = _analysis.instruction_flow(self.db, self.static, mn, mx)
+    flow = _analysis.instruction_flow(self.db, self.static, mn, mx, tid=tid)
     dmap = _analysis.hacked_depth_map(flow, self.static, self.arch)
-    _analysis.analyse_calls(self.db, self.static, self.arch, flow, dmap)
+    _analysis.analyse_calls(self.db, self.static, self.arch, flow, dmap, tid=tid)
     picture = _analysis.vtimeline_picture(dmap, mn, mx)
     maxd = max((d for d in dmap if d >= 0), default=0)
-    self._analysis = Analysis(flow=flow, dmap=dmap, picture=picture, maxd=maxd)
-    return self._analysis
+    self._analysis[tid] = Analysis(flow=flow, dmap=dmap, picture=picture, maxd=maxd)
+    return self._analysis[tid]
 
   # ---- base memory ---------------------------------------------------
   def load_base_memory(self) -> None:
