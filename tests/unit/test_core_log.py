@@ -155,3 +155,52 @@ def test_read_replay_round_trip(tmp_path_factory, syscalls):
   out = log.read_replay(fn)
   assert [(s.nr, s.ret) for s in out] == [(nr, ret) for _, (nr, ret, _) in enumerate(syscalls)]
   assert [b"".join(c for _, c in s.writes) for s in out] == [b"".join(ch) for _, _, ch in syscalls]
+
+
+# ---- finish_header (Task 22): a program that died of a signal -------------------------
+def _unfinished_log(path, changes, *, tail=b""):
+  """A log as the plugin leaves it when the program dies of a signal: a running count only."""
+  log.write_log(str(path), changes)
+  with open(path, "r+b") as f:
+    f.seek(4)
+    f.write(b"\x00" * 0x14)  # max_clnum, is_filtered, first_clnum, parent_id, pid all 0
+    f.seek(0, 2)
+    f.write(tail)
+
+
+def test_finish_header_rebuilds_an_unfinished_header(tmp_path):
+  p = tmp_path / "0"
+  changes = [
+    (0x1000, 4, 0, log.IS_VALID | log.IS_START),
+    (0x1004, 4, 5, log.IS_VALID | log.IS_START),
+  ]
+  _unfinished_log(p, changes, tail=b"\x01" * 10)  # half a record at the end
+  with open(p, "rb") as f:
+    assert not log.header_is_final(log.read_header(f))
+  fixed = log.finish_header(str(p), first_clnum=0, parent_id=-1)
+  assert fixed == log.LogHeader(3, 5, 0, 0, -1, 0)
+  with open(p, "rb") as f:
+    assert log.read_header(f) == fixed
+    assert log.read_log(f) == changes
+  assert p.stat().st_size == 3 * log.RECORD_SIZE
+  assert log.finish_header(str(p), first_clnum=0, parent_id=-1) == fixed  # pid 0: idempotent
+
+
+def test_finish_header_leaves_a_final_header_alone(tmp_path):
+  p = tmp_path / "0"
+  log.write_log(str(p), [(0x1000, 4, 0, log.IS_VALID | log.IS_START)])
+  with open(p, "r+b") as f:
+    f.seek(0x14)
+    f.write(struct.pack("i", 1234))  # the plugin always writes the pid
+  assert log.finish_header(str(p), first_clnum=0, parent_id=-1) is None
+
+
+def test_finish_replay_header(tmp_path):
+  p = tmp_path / "0_replay"
+  log.write_log(str(p), [(0, 1, 3, log.IS_VALID | log.IS_SYSCALL)])
+  with open(p, "r+b") as f:
+    f.write(b"\x00" * 8)
+  log.finish_replay_header(str(p))
+  with open(p, "rb") as f:
+    assert log.read_header(f).change_count == 2
+  assert [s.clnum for s in log.read_replay(str(p))] == [3]

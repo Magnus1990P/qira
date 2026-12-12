@@ -124,6 +124,53 @@ def read_header(f: BinaryIO) -> LogHeader:
   return LogHeader(*_HEADER.unpack(raw))
 
 
+def header_is_final(header: LogHeader) -> bool:
+  """Whether the tracer wrote the final header (it always records the process id then).
+
+  The plugin writes the header when the program exits normally. A program that dies of a signal
+  (a crash, or a run stopped with SIGTERM) leaves only a running record count, with ``pid`` 0.
+  """
+  return header.pid != 0
+
+
+def finish_header(path: str, *, first_clnum: int, parent_id: int) -> LogHeader | None:
+  """Write the header of a log whose tracer died before writing it; ``None`` if it was final.
+
+  The record count and the last clnum come from the complete, valid records in the file (a
+  half-written last record is dropped); ``first_clnum`` and ``parent_id`` from the run's
+  ``meta.json``. The pid is unknown and stays 0, so the header still shows it was repaired.
+  """
+  with open(path, "r+b") as f:
+    try:
+      header = read_header(f)
+    except ValueError:
+      return None
+    if header_is_final(header):
+      return None
+    records = read_log(f)
+    fixed = LogHeader(
+      change_count=len(records) + 1,
+      max_clnum=max((r[2] for r in records), default=0),
+      is_filtered=0,
+      first_clnum=first_clnum,
+      parent_id=parent_id,
+      pid=0,
+    )
+    f.seek(0)
+    f.write(_HEADER.pack(*fixed))
+    f.truncate(RECORD_SIZE * (len(records) + 1))
+    return fixed
+
+
+def finish_replay_header(path: str) -> None:
+  """Write the record count into a ``<id>_replay`` header the tracer did not finish."""
+  with open(path, "r+b") as f:
+    count = len(read_log(f))
+    f.seek(0)
+    f.write(_RECORD.pack(count + 1, 0, 0, 0))
+    f.truncate(RECORD_SIZE * (count + 1))
+
+
 class ReplayedSyscall(NamedTuple):
   """One syscall from a ``<id>_replay`` file: its result and the bytes the kernel wrote."""
 

@@ -25,6 +25,7 @@ and ``<id>_threads.jsonl`` (see [threads][qira.core.threads]), so every trace's 
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -32,15 +33,15 @@ import re
 import secrets
 import shutil
 import subprocess
-from collections.abc import Mapping
-from typing import IO
+from collections.abc import Coroutine, Mapping
+from typing import IO, Any
 
 from qira.config import Settings
 from qira.core import arch as _arch
 from qira.core import log as _log
 from qira.core import regaccess
 from qira.core.models import TraceMeta
-from qira.core.tracers.base import TraceResult, TracerBackend
+from qira.core.tracers.base import RunHandle, TraceResult, TracerBackend
 from qira.core.tracers.guest_env import guest_env
 
 logger = logging.getLogger(__name__)
@@ -186,13 +187,52 @@ class QemuPluginBackend(TracerBackend):
         seed: int | None = None,
         env_extra: Mapping[str, str] | None = None,
     ) -> TraceResult:
-        """Trace ``binary`` to completion.
+        """Trace ``binary`` to completion (blocking; :meth:`start` is the asyncio form).
 
         ``cwd`` defaults to this process's, ``seed`` to a random one. ``env`` is used as given;
         without it the program gets :func:`.guest_env.guest_env` of this process's environment
         (system variables, ``QIRA_TRACE_ENV`` names) plus ``env_extra``. All are recorded in
-        ``meta.json`` so the trace can be forked (:meth:`fork_at`).
+        ``meta.json`` so the trace can be forked (:meth:`fork_at`). The program's stdout and
+        stderr are this process's.
         """
+        meta = self._trace_meta(binary, args, env=env, cwd=cwd, seed=seed, env_extra=env_extra)
+        return _blocking(self._launch(meta, stdin=stdin, stdout=None, stderr=None))
+
+    async def start(
+        self,
+        binary: str,
+        args: list[str] | None = None,
+        *,
+        stdin: Stdin = subprocess.PIPE,
+        stdout: Stdin = subprocess.PIPE,
+        stderr: Stdin = subprocess.STDOUT,
+        env: Mapping[str, str] | None = None,
+        cwd: str | None = None,
+        seed: int | None = None,
+        env_extra: Mapping[str, str] | None = None,
+    ) -> RunHandle:
+        """Start tracing ``binary`` and return at once with a :class:`RunHandle`.
+
+        Takes the arguments of :meth:`trace`. By default the program's stdin is a pipe
+        (:attr:`RunHandle.stdin`) and its stdout and stderr one pipe (:attr:`RunHandle.stdout`);
+        pass ``stdin``/``stdout``/``stderr`` as for :mod:`asyncio.subprocess` to change that.
+        ``await handle.wait()`` finishes the trace (``meta.json``, ``R`` records, guest-fork
+        children) after the program exits.
+        """
+        meta = self._trace_meta(binary, args, env=env, cwd=cwd, seed=seed, env_extra=env_extra)
+        return await self._launch(meta, stdin=stdin, stdout=stdout, stderr=stderr)
+
+    def _trace_meta(
+        self,
+        binary: str,
+        args: list[str] | None,
+        *,
+        env: Mapping[str, str] | None,
+        cwd: str | None,
+        seed: int | None,
+        env_extra: Mapping[str, str] | None,
+    ) -> TraceMeta:
+        """The run description (binary, argv, guest env, cwd, seed) of a new trace."""
         binary = os.path.realpath(binary)
         cwd = os.path.abspath(cwd or os.getcwd())
         if env is None:
@@ -201,7 +241,7 @@ class QemuPluginBackend(TracerBackend):
             )
         elif env_extra:
             env = {**env, **env_extra}
-        meta = TraceMeta(
+        return TraceMeta(
             tracer=self.name,
             arch="",
             register_names=[],
@@ -214,7 +254,6 @@ class QemuPluginBackend(TracerBackend):
             cwd=cwd,
             seed=secrets.randbelow(1 << 31) if seed is None else seed,
         )
-        return self._run(meta, stdin=stdin)
 
     def fork_at(  # type: ignore[override]
         self,
@@ -225,13 +264,49 @@ class QemuPluginBackend(TracerBackend):
         memory: Mapping[int, bytes] | None = None,
         stdin: Stdin = subprocess.DEVNULL,
     ) -> TraceResult:
-        """Fork trace ``parent_id`` at ``clnum`` into a new trace.
+        """Fork trace ``parent_id`` at ``clnum`` into a new trace (blocking).
 
         The program is re-run and replays the parent exactly until ``clnum``; then the
         ``registers`` (by name, e.g. ``{"RAX": 1}``) and ``memory`` (``{address: bytes}``) edits
         are applied and instruction ``clnum`` runs live. ``stdin`` feeds the reads after the fork
         point (the reads before it come from the parent's record). Raises :class:`ForkError` when
-        the parent cannot be replayed.
+        the parent cannot be replayed. :meth:`start_fork` is the asyncio form.
+        """
+        meta, child_id = self._fork_meta(parent_id, clnum, registers, memory)
+        return _blocking(
+            self._launch(meta, stdin=stdin, stdout=None, stderr=None, run_id=child_id)
+        )
+
+    async def start_fork(
+        self,
+        parent_id: int,
+        clnum: int,
+        *,
+        registers: Mapping[str, int] | None = None,
+        memory: Mapping[int, bytes] | None = None,
+        stdin: Stdin = subprocess.PIPE,
+        stdout: Stdin = subprocess.PIPE,
+        stderr: Stdin = subprocess.STDOUT,
+    ) -> RunHandle:
+        """Start a fork of ``parent_id`` at ``clnum`` (see :meth:`fork_at`) and return at once.
+
+        Raises :class:`ForkError` before anything runs when the parent cannot be replayed.
+        """
+        meta, child_id = self._fork_meta(parent_id, clnum, registers, memory)
+        return await self._launch(meta, stdin=stdin, stdout=stdout, stderr=stderr, run_id=child_id)
+
+    def _fork_meta(
+        self,
+        parent_id: int,
+        clnum: int,
+        registers: Mapping[str, int] | None,
+        memory: Mapping[int, bytes] | None,
+    ) -> tuple[TraceMeta, int]:
+        """Check that ``parent_id`` can be forked at ``clnum``; reserve the child and write its mods.
+
+        Raises:
+            ForkError: The parent has no meta/replay record, ``clnum`` is outside it, the binary
+                changed, or a register name is unknown.
         """
         meta_path = self._path(parent_id, ".meta.json")
         replay_path = self._path(parent_id, "_replay")
@@ -250,37 +325,54 @@ class QemuPluginBackend(TracerBackend):
             raise ForkError("%s changed since trace %d was recorded" % (pmeta.binary_path, parent_id))
 
         arch = _arch.by_name(pmeta.arch)
-        child_id = self.next_run_id()
-        mods = mods_for(arch, clnum, registers or {}, memory or {})
+        mods = mods_for(arch, clnum, registers or {}, memory or {})  # ForkError before reserving
+        child_id = self.reserve_run_id()
         mods_path = self._path(child_id, "_mods")
         if mods:
             _log.write_mods(mods_path, mods)
         elif os.path.exists(mods_path):
             os.unlink(mods_path)
-
         meta = pmeta.model_copy(update={"parent_id": parent_id, "start_clnum": clnum})
-        return self._run(meta, stdin=stdin, run_id=child_id)
+        return meta, child_id
 
     # ---- running ---------------------------------------------------------
-    def _run(self, meta: TraceMeta, *, stdin: Stdin, run_id: int | None = None) -> TraceResult:
-        """Run the tracer as ``meta`` describes and finish the trace and any guest-fork children.
+    def reserve_run_id(self) -> int:
+        """Claim the next free trace id by creating its (empty) change log with ``O_EXCL``.
 
-        A ``meta.parent_id >= 0`` makes it a fork-at-clnum replay. Fills in the arch, layout,
-        SHA-1, QEMU version and format 2 before saving ``meta.json``.
+        The plugin claims the ids of guest-fork children the same way, so runs started at the
+        same time, in this process or another, never write the same trace.
+        """
+        os.makedirs(self._log_dir(), exist_ok=True)
+        rid = self.next_run_id()
+        while True:
+            try:
+                os.close(os.open(self._path(rid), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644))
+                return rid
+            except FileExistsError:
+                rid += 1
+
+    async def _launch(
+        self,
+        meta: TraceMeta,
+        *,
+        stdin: Stdin,
+        stdout: Stdin,
+        stderr: Stdin,
+        run_id: int | None = None,
+    ) -> RunHandle:
+        """Start the tracer as ``meta`` describes and return a handle that finishes the trace.
+
+        A ``meta.parent_id >= 0`` makes it a fork-at-clnum replay of that trace into ``run_id``.
         """
         binary = meta.binary_path
         arch = self.resolve_arch(binary)
         qemu_bin = self._find_qemu(arch.qemu_target)
-
-        log_dir = self._log_dir()
-        os.makedirs(log_dir, exist_ok=True)
         asm_dir = os.path.dirname(self.config.asm_file)
         if asm_dir:
             os.makedirs(asm_dir, exist_ok=True)
-
-        before = self._runs()
         if run_id is None:
-            run_id = self.next_run_id()
+            run_id = self.reserve_run_id()
+        before = self._runs()
         forking = meta.parent_id >= 0
         cmd = self.build_command(
             binary,
@@ -290,38 +382,99 @@ class QemuPluginBackend(TracerBackend):
             parent=meta.parent_id if forking else None,
             start_clnum=meta.start_clnum if forking else None,
         )
-        # the traced binary may exit non-zero by design; the trace is what matters, and the
-        # plugin's atexit handler finalises the log header when the process exits.
-        subprocess.run(cmd, check=False, stdin=stdin, env=meta.env, cwd=meta.cwd)
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdin=stdin, stdout=stdout, stderr=stderr, env=meta.env, cwd=meta.cwd
+            )
+        except OSError:
+            if os.path.getsize(self._path(run_id)) == 0:
+                os.unlink(self._path(run_id))  # give the reserved id back
+            raise
 
+        def finish(returncode: int | None) -> TraceResult:
+            return self._complete(meta, run_id, before, arch, qemu_bin, returncode)
+
+        return RunHandle(run_id=run_id, process=proc, finish=finish)
+
+    def _complete(
+        self,
+        meta: TraceMeta,
+        run_id: int,
+        before: set[int],
+        arch: _arch.Arch,
+        qemu_bin: str,
+        returncode: int | None,
+    ) -> TraceResult:
+        """Finish trace ``run_id`` and its guest-fork children after the tracer exited.
+
+        Fills in the arch, layout, SHA-1, QEMU version and format 2 before saving ``meta.json``.
+        The traced binary may exit non-zero by design; the trace is what matters, and the
+        plugin's atexit handler finalised the log header when the process exited.
+        """
         meta = meta.model_copy(
             update={
                 "arch": arch.name,
                 "register_names": list(arch.register_names),
                 "register_size": arch.register_size,
                 "big_endian": arch.big_endian,
-                "binary_sha1": meta.binary_sha1 or _sha1(binary),
+                "binary_sha1": meta.binary_sha1 or _sha1(meta.binary_path),
                 "qemu_version": _qemu_version(qemu_bin),
                 # the plugin writes <id>_tidmap / <id>_threads.jsonl (Task 16)
                 "format_version": 2,
                 "threads": True,
             }
         )
+        if returncode is not None and returncode < 0:
+            # killed by a signal (a crash, or RunManager.kill): the plugin's exit handler did
+            # not run, so the log header is still the running count; rebuild it
+            self._repair(run_id, meta)
         self._finish(run_id, meta, arch)
 
-        # a guest fork() made one trace per child process (the plugin picks the ids)
-        forks = sorted(self._runs() - before - {run_id})
-        for fid in forks:
+        # a guest fork() made one trace per child process (the plugin picks the ids); other
+        # runs may have started meanwhile, so a new trace is ours only if its lineage leads here
+        family = {run_id}
+        forks: list[int] = []
+        headers: dict[int, _log.LogHeader] = {}
+        for fid in sorted(self._runs() - before - {run_id}):
             try:
                 with open(self._path(fid), "rb") as f:
-                    hdr = _log.read_header(f)
+                    headers[fid] = _log.read_header(f)
             except (OSError, ValueError):
                 continue
-            fmeta = meta.model_copy(
-                update={"parent_id": hdr.parent_id, "start_clnum": hdr.first_clnum}
+        for fid, hdr in headers.items():  # ids ascend: a parent precedes its children
+            if hdr.parent_id in family and not os.path.exists(self._path(fid, ".meta.json")):
+                family.add(fid)
+                forks.append(fid)
+                fmeta = meta.model_copy(
+                    update={"parent_id": hdr.parent_id, "start_clnum": hdr.first_clnum}
+                )
+                self._finish(fid, fmeta, arch)
+        return TraceResult(
+            trace_dir=self._log_dir(),
+            run_id=run_id,
+            meta=meta,
+            forks=tuple(forks),
+            returncode=returncode,
+        )
+
+    def _repair(self, run_id: int, meta: TraceMeta) -> None:
+        """Finish the log and replay headers of a run whose program died of a signal."""
+        try:
+            fixed = _log.finish_header(
+                self._path(run_id),
+                first_clnum=meta.start_clnum,
+                parent_id=meta.parent_id,
             )
-            self._finish(fid, fmeta, arch)
-        return TraceResult(trace_dir=log_dir, run_id=run_id, meta=meta, forks=tuple(forks))
+            if fixed is not None:
+                logger.warning(
+                    "trace %d: the program died of a signal; header rebuilt (%d records)",
+                    run_id,
+                    fixed.change_count - 1,
+                )
+                if os.path.exists(self._path(run_id, "_replay")):
+                    _log.finish_replay_header(self._path(run_id, "_replay"))
+        except OSError as e:
+            logger.warning("trace %d: could not rebuild the header: %s", run_id, e)
 
     def _finish(self, run_id: int, meta: TraceMeta, arch: _arch.Arch) -> None:
         """Add the derived ``R`` records to trace ``run_id`` (best effort) and save its meta."""
@@ -332,6 +485,20 @@ class QemuPluginBackend(TracerBackend):
         except (OSError, ValueError):
             pass  # a readable trace without R records beats no trace
         meta.save(self._path(run_id, ".meta.json"))
+
+
+def _blocking(launch: Coroutine[Any, Any, RunHandle]) -> TraceResult:
+    """Run a :meth:`QemuPluginBackend._launch` coroutine and wait for the finished trace.
+
+    Raises:
+        RuntimeError: Called from a running event loop (use ``start``/``start_fork`` there).
+    """
+
+    async def run() -> TraceResult:
+        handle = await launch
+        return await handle.wait()
+
+    return asyncio.run(run())
 
 
 def mods_for(
