@@ -83,6 +83,10 @@ Two commands exist until Stage 2 merges them:
 * `qira-core`: the new core, no web UI.
   * `qira-core trace BINARY [ARGS]` records a trace (and `<id>.meta.json`); `--trace-dir`,
     `--asm`, `--env NAME=VALUE`.
+  * `qira-core trace --server [--socat-port N] [--host H] BINARY [ARGS]` listens on the socat
+    port (`QIRA_SOCAT_PORT`, default 4000) until Ctrl-C: every connection is a new traced run with
+    the program's stdin and stdout on the socket (`nc 127.0.0.1 4000`), and each run id is
+    printed. Closing the connection gives the program EOF. Up to `QIRA_MAX_RUNS` runs at once.
   * `qira-core fork RUN CLNUM [--reg NAME=VALUE] [--mem ADDR=HEX]` re-runs trace RUN up to CLNUM
     (the program's syscalls are answered from the trace), applies the edits and runs on live. A
     guest `fork()` gets its own trace.

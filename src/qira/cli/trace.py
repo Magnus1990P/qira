@@ -1,16 +1,22 @@
 """``qira-core trace`` and ``qira-core fork``: record traces with the QEMU plugin backend.
 
 * ``trace BINARY [ARGS]...`` records a trace and writes its ``meta.json`` (``--env NAME=VALUE``
-  adds to the program's minimal environment).
+  adds to the program's minimal environment). With ``--server`` it listens on the socat port
+  instead and traces the binary once per connection, with the program's stdin/stdout on the
+  socket (Task 22; Task 28 moves this to ``qira run --server``).
 * ``fork RUN_ID CLNUM`` re-runs trace ``RUN_ID``, replaying it up to ``CLNUM``, applies
   ``--reg``/``--mem`` edits there and records the rest live as a new trace (Task 15).
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Mapping
+
 import click
 
 from qira.cli.common import load_settings
+from qira.config import Settings
 from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
 
@@ -26,6 +32,14 @@ from qira.core.tracers.qemu_plugin import QemuPluginBackend
   metavar="NAME=VALUE",
   help="set a variable in the program's environment (recorded in meta.json)",
 )
+@click.option(
+  "-s",
+  "--server",
+  is_flag=True,
+  help="listen on the socat port and trace BINARY once per connection, until Ctrl-C",
+)
+@click.option("--socat-port", type=int, help="port for --server (forks: the port + 1)")
+@click.option("--host", help="address for --server to listen on")
 @click.pass_context
 def trace(
   ctx: click.Context,
@@ -34,19 +48,37 @@ def trace(
   trace_dir: str | None,
   asm_file: str | None,
   envs: tuple[str, ...],
+  server: bool,
+  socat_port: int | None,
+  host: str | None,
 ) -> None:
   """Trace BINARY (with optional ARGS) using the QEMU plugin tracer.
 
   The program gets only the system's variables (PATH, HOME, locale, ...), the names listed in
   QIRA_TRACE_ENV, and --env settings: never the rest of this shell's environment.
+
+  With --server, every connection to the socat port (QIRA_SOCAT_PORT, default 4000) is a new
+  traced run with the program's stdin and stdout on the socket; each run id is printed.
   """
-  config = load_settings(ctx, trace_dir=trace_dir, asm_file=asm_file)
+  if not server and (socat_port is not None or host is not None):
+    raise click.UsageError("--socat-port and --host need --server")
+  config = load_settings(
+    ctx, trace_dir=trace_dir, asm_file=asm_file, socat_port=socat_port, host=host
+  )
   extra = {}
   for v in envs:
     key, sep, val = v.partition("=")
     if not sep or not key:
       raise click.BadParameter("expected NAME=VALUE, got %r" % v, param_hint="--env")
     extra[key] = val
+
+  if server:
+    try:
+      asyncio.run(_serve(config, binary, list(args), extra))
+    except KeyboardInterrupt:
+      pass
+    click.echo("server stopped")
+    return
 
   backend = QemuPluginBackend(config)
   result = backend.trace(binary, list(args), env_extra=extra)
@@ -58,6 +90,36 @@ def trace(
   )
   for fid in result.forks:
     click.echo("trace %d: forked child process" % fid)
+
+
+async def _serve(config: Settings, binary: str, args: list[str], extra: Mapping[str, str]) -> None:
+  """Run the socat server until cancelled; print each run as it starts and ends."""
+  from qira.core.runs import RunInfo, RunManager
+  from qira.core.tracers.socat import SocatServer
+
+  manager = RunManager(config)
+  watchers: set[asyncio.Task[None]] = set()
+
+  async def report_exit(run_id: int) -> None:
+    info = await manager.wait(run_id)
+    click.echo("run %d %s (code %s)" % (run_id, info.state.value, info.returncode))
+
+  def on_run(run: RunInfo, peer: str) -> None:
+    click.echo("run %d: %s from %s" % (run.run_id, run.kind, peer))
+    task = asyncio.create_task(report_exit(run.run_id))
+    watchers.add(task)
+    task.add_done_callback(watchers.discard)
+
+  server = SocatServer(manager, binary, args, env_extra=extra, on_run=on_run)
+  await server.start()
+  click.echo(
+    "listening on %s:%d (forks on %d); Ctrl-C stops" % (server.host, server.port, server.fork_port)
+  )
+  try:
+    await server.serve_forever()
+  finally:
+    await server.close()
+    await manager.shutdown()
 
 
 def _parse_assignments(values: tuple[str, ...], what: str) -> list[tuple[str, str]]:

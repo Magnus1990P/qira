@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from conftest import LOOP
 
 from qira.cli.main import cli
 
@@ -153,3 +154,54 @@ def test_clean_refuses_root_and_home(no_qira_env, monkeypatch, target):
   res = CliRunner().invoke(cli, ["clean", "--yes"])
   assert res.exit_code == 1 and "refusing to empty" in res.output
   assert (no_qira_env).is_dir()
+
+
+# ---- trace --server (Task 22) -------------------------------------------------------------
+def test_trace_server_options_need_server():
+  res = CliRunner().invoke(cli, ["--env-file", "", "trace", "--socat-port", "4010", LOOP])
+  assert res.exit_code == 2 and "need --server" in res.output
+
+
+def test_trace_server_passes_the_settings_to_the_server(monkeypatch):
+  from qira.cli import trace as trace_mod
+
+  seen = {}
+
+  async def fake_serve(config, binary, args, extra):
+    seen.update(port=config.socat_port, fork=config.fork_port, host=config.host)
+    seen.update(binary=binary, args=args, extra=extra)
+    raise KeyboardInterrupt  # what Ctrl-C does inside asyncio.run
+
+  monkeypatch.setattr(trace_mod, "_serve", fake_serve)
+  res = CliRunner().invoke(
+    cli,
+    [
+      "--env-file",
+      "",
+      "trace",
+      "-s",
+      "--socat-port",
+      "4010",
+      "--host",
+      "localhost",
+      "--env",
+      "A=1",
+      LOOP,
+      "x",
+    ],
+  )
+  assert res.exit_code == 0, res.output
+  assert "server stopped" in res.output
+  assert seen == {
+    "port": 4010,
+    "fork": 4011,
+    "host": "localhost",
+    "binary": LOOP,
+    "args": ["x"],
+    "extra": {"A": "1"},
+  }
+
+
+def test_trace_server_rejects_a_bad_port():
+  res = CliRunner().invoke(cli, ["--env-file", "", "trace", "-s", "--socat-port", "70000", LOOP])
+  assert res.exit_code == 2 and "QIRA_SOCAT_PORT" in res.output
