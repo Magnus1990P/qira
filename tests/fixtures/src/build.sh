@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Cross-build tests/fixtures/src/loop.c into tests/fixtures/bin/<arch>/loop for every arch the
 # multi-arch tracer supports (Task 12), forktest.c (Task 15, fork/replay) for x86_64 and
-# aarch64, and threads.c (Task 16, multithreaded programs) for x86_64 and aarch64, using zig cc
-# as a self-contained cross toolchain.
+# aarch64, threads.c (Task 16, multithreaded programs) and interact.c (Task 22, interactive
+# runs over stdin/stdout and the socat server) for x86_64 and aarch64, using zig cc as a
+# self-contained cross toolchain.
 #
 #   uv run --group cross tests/fixtures/src/build.sh
 #
@@ -42,4 +43,8 @@ SRC=threads.c
 build x86_64  x86_64-linux-musl
 build aarch64 aarch64-linux-musl
 
-echo "done: $(cd "$OUT" && ls */loop */forktest */threads | tr '\n' ' ')"
+SRC=interact.c
+build x86_64  x86_64-linux-musl
+build aarch64 aarch64-linux-musl
+
+echo "done: $(cd "$OUT" && ls */loop */forktest */threads */interact | tr '\n' ' ')"
