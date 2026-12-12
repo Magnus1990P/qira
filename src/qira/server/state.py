@@ -45,6 +45,7 @@ class ServerState:
     self._analysed: dict[int, int] = {}  # fork -> maxclnum the cached analysis covers
     self._lock = threading.RLock()
     self._trace_locks: dict[int, threading.Lock] = {}
+    self._inodes: dict[int, int] = {}  # fork -> inode of the log it was opened from
 
   @classmethod
   def load(cls, settings: Settings, binary: str | None = None) -> ServerState:
@@ -89,15 +90,22 @@ class ServerState:
       return None
 
   def trace(self, fork: int) -> Trace:
-    """Trace ``fork``, opened on first use (raises :class:`TraceNotFoundError`)."""
+    """Trace ``fork``, opened on first use (raises :class:`TraceNotFoundError`).
+
+    A trace whose log file was replaced since it was opened (the backend atomically rewrites a
+    finished log to add the derived ``R`` records) is opened again.
+    """
     with self._lock:
+      ino = _inode(self.store.log_path(fork))
       trace = self._traces.get(fork)
       if trace is not None:
-        if not self.store.exists(fork):  # deleted behind our back
+        if ino is None:  # deleted behind our back
           self.forget(fork)
           raise TraceNotFoundError("no trace %d" % fork)
-        return trace
-      if not self.store.exists(fork):
+        if ino == self._inodes.get(fork):
+          return trace
+        self.forget(fork)
+      if ino is None:
         raise TraceNotFoundError("no trace %d" % fork)
       program = self.program
       fallback = program.arch if program is not None else None
@@ -107,6 +115,7 @@ class ServerState:
       except ValueError as e:  # no meta.json and no program to take the arch from
         raise TraceNotFoundError("trace %d cannot be opened: %s" % (fork, e)) from e
       self._traces[fork] = trace
+      self._inodes[fork] = ino
       self._trace_locks[fork] = threading.Lock()
       return trace
 
@@ -126,11 +135,20 @@ class ServerState:
       self._traces.pop(fork, None)
       self._analysed.pop(fork, None)
       self._trace_locks.pop(fork, None)
+      self._inodes.pop(fork, None)
 
   def open_traces(self) -> dict[int, Trace]:
     """The traces opened so far (a copy)."""
     with self._lock:
       return dict(self._traces)
+
+
+def _inode(path: str) -> int | None:
+  """The inode of ``path``, or ``None`` if it does not exist."""
+  try:
+    return os.stat(path).st_ino
+  except OSError:
+    return None
 
 
 def _binary_from_traces(store: TraceStore) -> str | None:

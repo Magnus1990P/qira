@@ -14,7 +14,10 @@ marked "not supported".
 
 from __future__ import annotations
 
+import contextlib
+import os
 import struct
+import tempfile
 from typing import BinaryIO, NamedTuple
 
 # flag bits in the 24-byte change record
@@ -124,6 +127,26 @@ def read_header(f: BinaryIO) -> LogHeader:
   return LogHeader(*_HEADER.unpack(raw))
 
 
+def replace_file(path: str, data: bytes) -> None:
+  """Write ``data`` to ``path`` atomically: a temporary file in the same directory, renamed over it.
+
+  Rewriting a change log in place (``open(path, "wb")``) truncates it under any reader that has it
+  memory-mapped, and qiradb maps it: that reader then dies of SIGBUS. After a rename the old
+  reader keeps the old file (its inode) until it reopens the path.
+  """
+  directory = os.path.dirname(path) or "."
+  fd, tmp = tempfile.mkstemp(prefix=".%s." % os.path.basename(path), dir=directory)
+  try:
+    with os.fdopen(fd, "wb") as f:
+      f.write(data)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+  except BaseException:
+    with contextlib.suppress(FileNotFoundError):
+      os.unlink(tmp)
+    raise
+
+
 def header_is_final(header: LogHeader) -> bool:
   """Whether the tracer wrote the final header (it always records the process id then).
 
@@ -140,35 +163,36 @@ def finish_header(path: str, *, first_clnum: int, parent_id: int) -> LogHeader |
   half-written last record is dropped); ``first_clnum`` and ``parent_id`` from the run's
   ``meta.json``. The pid is unknown and stays 0, so the header still shows it was repaired.
   """
-  with open(path, "r+b") as f:
+  with open(path, "rb") as f:
     try:
       header = read_header(f)
     except ValueError:
       return None
     if header_is_final(header):
       return None
+    f.seek(RECORD_SIZE)
+    body = f.read()
     records = read_log(f)
-    fixed = LogHeader(
-      change_count=len(records) + 1,
-      max_clnum=max((r[2] for r in records), default=0),
-      is_filtered=0,
-      first_clnum=first_clnum,
-      parent_id=parent_id,
-      pid=0,
-    )
-    f.seek(0)
-    f.write(_HEADER.pack(*fixed))
-    f.truncate(RECORD_SIZE * (len(records) + 1))
-    return fixed
+  fixed = LogHeader(
+    change_count=len(records) + 1,
+    max_clnum=max((r[2] for r in records), default=0),
+    is_filtered=0,
+    first_clnum=first_clnum,
+    parent_id=parent_id,
+    pid=0,
+  )
+  head = _HEADER.pack(*fixed).ljust(RECORD_SIZE, b"\x00")
+  replace_file(path, head + body[: RECORD_SIZE * len(records)])
+  return fixed
 
 
 def finish_replay_header(path: str) -> None:
   """Write the record count into a ``<id>_replay`` header the tracer did not finish."""
-  with open(path, "r+b") as f:
+  with open(path, "rb") as f:
     count = len(read_log(f))
-    f.seek(0)
-    f.write(_RECORD.pack(count + 1, 0, 0, 0))
-    f.truncate(RECORD_SIZE * (count + 1))
+    f.seek(RECORD_SIZE)
+    body = f.read(RECORD_SIZE * count)
+  replace_file(path, _RECORD.pack(count + 1, 0, 0, 0) + body)
 
 
 class ReplayedSyscall(NamedTuple):

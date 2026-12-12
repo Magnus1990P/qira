@@ -215,9 +215,10 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   _maybe_write_asm(trace_dir, run_id, disasm_cache)
 
   # rewrite: original header with an updated entry count (header + all records)
+  # (atomically: a reader such as the server may have the log memory-mapped; see replace_file)
   new_header = struct.pack("I", len(out) + 1) + header[4:]
-  with open(log_path, "wb") as f:
-    f.write(new_header)
-    for address, data, clnum, flags in out:
-      f.write(log._RECORD.pack(address, data, clnum, flags))
+  body = b"".join(
+    log._RECORD.pack(address, data, clnum, flags) for address, data, clnum, flags in out
+  )
+  log.replace_file(log_path, new_header + body)
   return added

@@ -204,3 +204,20 @@ def test_finish_replay_header(tmp_path):
   with open(p, "rb") as f:
     assert log.read_header(f).change_count == 2
   assert [s.clnum for s in log.read_replay(str(p))] == [3]
+
+
+def test_replace_file_is_atomic_for_open_readers(tmp_path):
+  """A reader that has the log open keeps the old file (no truncation under a mapping)."""
+  import mmap
+
+  p = tmp_path / "0"
+  log.write_log(str(p), [(0x1000, 4, 0, log.IS_VALID | log.IS_START)])
+  old_ino = p.stat().st_ino
+  with open(p, "rb") as f:
+    mapped = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    log.replace_file(str(p), b"new contents")
+    assert mapped[:4] == struct.pack("I", 2)  # still the old bytes, readable
+    mapped.close()
+  assert p.read_bytes() == b"new contents" and p.stat().st_ino != old_ino
+  assert [x.name for x in tmp_path.iterdir()] == ["0"]  # no temporary file left
+  assert oct(p.stat().st_mode & 0o777) == "0o644"

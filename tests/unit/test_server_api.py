@@ -292,3 +292,18 @@ def test_openapi_document(client):
     "/traces/{fork}/threads",
   ):
     assert API + p in spec["paths"]
+
+
+def test_a_replaced_log_is_opened_again(client, trace_dir):
+  """The backend rewrites a finished log atomically (R records); the server reopens it."""
+  from qira.core import log
+
+  state = client.app.state.qira
+  before = state.trace(0)
+  assert state.trace(0) is before  # cached while the file is the same
+  path = str(trace_dir / "0")
+  with open(path, "rb") as f:
+    data = f.read()
+  log.replace_file(path, data)
+  after = state.trace(0)
+  assert after is not before and after.maxclnum() == before.maxclnum()
