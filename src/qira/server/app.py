@@ -1,7 +1,9 @@
 """The FastAPI application: :func:`create_app` builds it from :class:`~qira.config.Settings`.
 
 The app has no module globals. Its lifespan opens the program and the trace store
-(:class:`~qira.server.state.ServerState`, reached by the endpoints as ``app.state.qira``). The
+(:class:`~qira.server.state.ServerState`, ``app.state.qira``), creates the
+:class:`~qira.core.runs.RunManager` for runs started over the API (``app.state.runs``) and, for a
+``--server`` run, the socat server (``app.state.socat``). On shutdown the runs are stopped. The
 REST API lives under ``/api/v1`` and its OpenAPI document at ``/api/v1/openapi.json``.
 
 Example:
@@ -15,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -23,12 +25,30 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from qira.config import Settings
-from qira.server import api
+from qira.core.runs import RunLimitError, RunManager, RunNotRunningError, UnknownRunError
+from qira.core.tracers.socat import SocatServer
+from qira.server import api, api_actions, api_static
+from qira.server.actions import ConflictError
 from qira.server.state import NoProgramError, ServerState, TraceNotFoundError
+from qira.server.static import GraphvizMissingError, StaticDisabledError, StaticLookupError
 
 logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api/v1"
+
+#: exception type -> HTTP status (the most specific class wins)
+ERROR_STATUS: dict[type[Exception], int] = {
+  TraceNotFoundError: 404,
+  NoProgramError: 404,
+  UnknownRunError: 404,
+  StaticDisabledError: 404,
+  StaticLookupError: 404,
+  ConflictError: 409,
+  RunNotRunningError: 409,
+  RunLimitError: 429,
+  GraphvizMissingError: 503,
+  ValueError: 422,
+}
 
 
 def create_app(
@@ -36,33 +56,48 @@ def create_app(
   *,
   binary: str | None = None,
   state: ServerState | None = None,
+  manager: RunManager | None = None,
+  socat: tuple[str, Sequence[str]] | None = None,
 ) -> FastAPI:
   """Build the QIRA server app.
 
   Args:
-    settings: Paths, ``with_static``, ``cors_origins``.
+    settings: Paths, ``with_static``, ``cors_origins``, ``max_runs``, ports.
     binary: The program; without it, the binary of the lowest trace that names one.
     state: A ready :class:`ServerState` (tests); ``binary`` is then ignored.
+    manager: The run manager (tests); default: one on the QEMU plugin backend.
+    socat: ``(binary, args)`` to serve on the socat and fork ports (a ``--server`` run).
   """
 
   @asynccontextmanager
   async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Open the program and the trace store for the app's lifetime."""
+    """Open the program and the trace store, and run the run manager, for the app's lifetime."""
     st = state
     if st is None:  # opening the ELF and the static analysis are blocking work
       st = await asyncio.to_thread(ServerState.load, settings, binary)
+    runs = manager or RunManager(settings)
     app.state.qira = st
+    app.state.runs = runs
+    app.state.socat = None
+    if socat is not None:
+      app.state.socat = SocatServer(runs, socat[0], socat[1])
+      await app.state.socat.start()
     logger.info(
       "serving %s (%d traces in %s)",
       st.program.path if st.program else "no program",
       len(st.forks()),
       settings.trace_dir,
     )
-    yield
+    try:
+      yield
+    finally:
+      if app.state.socat is not None:
+        await app.state.socat.close()
+      await runs.shutdown()
 
   app = FastAPI(
     title="QIRA",
-    summary="A timeless debugger: query recorded program traces.",
+    summary="A timeless debugger: record program traces, query them, fork them.",
     version="1",
     openapi_url=API_PREFIX + "/openapi.json",
     docs_url=API_PREFIX + "/docs",
@@ -77,19 +112,18 @@ def create_app(
       allow_headers=["*"],
     )
   app.include_router(api.router, prefix=API_PREFIX)
+  app.include_router(api_actions.router, prefix=API_PREFIX)
+  app.include_router(api_static.router, prefix=API_PREFIX)
 
-  @app.exception_handler(TraceNotFoundError)
-  @app.exception_handler(NoProgramError)
-  async def not_found(request: Request, exc: Exception) -> JSONResponse:
-    """An unknown trace, or no program: 404."""
-    return JSONResponse(status_code=404, content={"detail": str(exc)})
+  async def error(request: Request, exc: Exception) -> JSONResponse:
+    """Map a service exception to its status (:data:`ERROR_STATUS`) with the message."""
+    code = next((c for t, c in ERROR_STATUS.items() if isinstance(exc, t)), 500)
+    detail = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+    return JSONResponse(status_code=code, content={"detail": str(detail)})
 
-  @app.exception_handler(ValueError)
-  async def bad_value(request: Request, exc: Exception) -> JSONResponse:
-    """A parameter the service rejected: 422."""
-    return JSONResponse(status_code=422, content={"detail": str(exc)})
-
+  for exc_type in ERROR_STATUS:
+    app.add_exception_handler(exc_type, error)
   return app
 
 
-__all__ = ["API_PREFIX", "create_app"]
+__all__ = ["API_PREFIX", "ERROR_STATUS", "create_app"]

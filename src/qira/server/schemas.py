@@ -232,3 +232,165 @@ class ErrorOut(BaseModel):
   """The body of an error response."""
 
   detail: str
+
+
+# ---- actions (Task 27) -----------------------------------------------------
+StdinMode = Literal["pipe", "empty"]
+"""Where a run's stdin comes from: a pipe (``run.stdin`` over the WebSocket) or nothing (EOF)."""
+
+
+class RunRequest(BaseModel):
+  """``POST /runs``: trace a binary.
+
+  Attributes:
+    binary: The program (default: the server's program).
+    args: Its arguments.
+    env: Variables added to its minimal environment (recorded in ``meta.json``, never served).
+    stdin: ``pipe`` keeps stdin open for input; ``empty`` closes it at once.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  binary: str | None = None
+  args: list[str] = []
+  env: dict[str, str] = {}
+  stdin: StdinMode = "pipe"
+
+
+class RunOut(_Out):
+  """A traced run (see ``qira.core.runs.RunInfo``)."""
+
+  run_id: int
+  kind: Literal["trace", "fork"]
+  binary: str
+  argv: list[str]
+  parent_id: int | None
+  clnum: int | None
+  state: Literal["running", "exited", "killed", "failed"]
+  returncode: int | None
+  forks: list[int]
+  started: float
+  ended: float | None
+  error: str | None
+
+
+class PendingEdit(BaseModel):
+  """One edit in the legacy ``forkat`` shape.
+
+  ``daddr`` below 0x1000 is a register (its offset, ``index * register_size``), otherwise a memory
+  address. ``ddata`` is the hex value; more than 4 characters means a register-sized value, as the
+  legacy UI wrote it, otherwise one byte.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  daddr: Hex
+  ddata: str
+
+
+class ForkRequest(BaseModel):
+  """``POST /traces/{fork}/fork``: re-run the trace up to ``clnum``, apply the edits, go on live.
+
+  Attributes:
+    clnum: The fork point.
+    pending: Edits in the legacy ``forkat`` shape.
+    registers: Register edits by name (``{"RDI": "0x2a"}``).
+    memory: Memory edits: address → hex bytes (``{"0x601040": "41424344"}``).
+    stdin: ``empty`` (default), ``pipe``, or ``fork_port``: queue the fork for the next
+      connection to the fork port of a ``--server`` run.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  clnum: int
+  pending: list[PendingEdit] = []
+  registers: dict[str, Hex] = {}
+  memory: dict[str, str] = {}
+  stdin: Literal["pipe", "empty", "fork_port"] = "empty"
+
+
+class ForkQueued(_Out):
+  """A fork waiting for a connection on the fork port (``stdin: fork_port``)."""
+
+  queued: int
+  fork_port: int
+
+
+class ClnumOut(_Out):
+  """A clnum to go to (``GET /traces/{fork}/navigate``)."""
+
+  fork: int
+  clnum: int
+
+
+class SliceOut(_Out):
+  """``GET /traces/{fork}/slice``: the clnums whose stores feed ``clnum``'s loads."""
+
+  fork: int
+  clnum: int
+  clnums: list[int]
+
+
+class AnalysisRequest(BaseModel):
+  """``POST /traces/{fork}/analysis``: recompute the flow/depth analysis (one thread or all)."""
+
+  model_config = ConfigDict(extra="forbid")
+
+  tid: int | None = None
+
+
+# ---- static (Task 27) -------------------------------------------------------
+class TagsOut(_Out):
+  """The display tags of an address (legacy ``gettagsa``)."""
+
+  address: Hex
+  name: str | None
+  comment: str | None
+  function: bool
+  nargs: int | None
+
+
+class StaticRow(_Out):
+  """One address in a static view (flat listing or function block)."""
+
+  address: Hex
+  type: str | None
+  comment: str | None
+  instruction: str | None = None
+  bytes: list[int] | None = None
+  dests: list[tuple[Hex, int]] | None = None
+
+
+class StaticViewOut(_Out):
+  """``GET /static/view``: a flat listing, or the function's blocks when the address is in one."""
+
+  kind: Literal["flat", "function"]
+  rows: list[StaticRow] = []
+  blocks: list[list[StaticRow]] = []
+
+
+class FunctionOut(_Out):
+  """``GET /static/function/{addr}``: a function's blocks, ABI and argument count."""
+
+  start: Hex
+  name: str | None
+  abi: str
+  nargs: int
+  blocks: list[list[StaticRow]]
+
+
+class MakeRequest(BaseModel):
+  """``POST /static/make``: change what the static view thinks is at ``address``."""
+
+  model_config = ConfigDict(extra="forbid")
+
+  type: Literal["function", "code", "data", "string", "undefined"]
+  address: Hex
+
+
+class FunctionArgs(BaseModel):
+  """``PUT /static/function/{addr}/args``: ``"3"`` or ``"<ABI> 3"`` (``X64_SYSV 3``)."""
+
+  model_config = ConfigDict(extra="forbid")
+
+  args: str

@@ -110,12 +110,12 @@ class ServerState:
       self._trace_locks[fork] = threading.Lock()
       return trace
 
-  def analysis(self, fork: int) -> Analysis:
-    """Trace ``fork``'s flow/depth analysis, recomputed when the trace has grown."""
+  def analysis(self, fork: int, force: bool = False) -> Analysis:
+    """Trace ``fork``'s flow/depth analysis, recomputed when the trace has grown (or ``force``)."""
     trace = self.trace(fork)
     with self._trace_locks[fork]:
       maxclnum = trace.maxclnum()
-      force = self._analysed.get(fork) != maxclnum
+      force = force or self._analysed.get(fork) != maxclnum
       result = trace.analyse(force=force)
       self._analysed[fork] = maxclnum
       return result

@@ -13,3 +13,11 @@
 ::: qira.server.schemas
 
 ::: qira.server.api
+
+::: qira.server.actions
+
+::: qira.server.static
+
+::: qira.server.api_actions
+
+::: qira.server.api_static
