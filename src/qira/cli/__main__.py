@@ -1,4 +1,4 @@
-"""``python -m qira.cli``: run the ``qira-core`` command line."""
+"""``python -m qira.cli``: the ``qira`` command line."""
 
 from qira.cli.main import main
 

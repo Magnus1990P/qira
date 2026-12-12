@@ -20,6 +20,7 @@ tells the server which address the UI shows; the legacy server ignored it, and s
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import logging
 from collections.abc import Callable
@@ -46,11 +47,12 @@ def web_dir() -> Path:
 
   Mirrors the legacy ``qira_config.WEB_DIR`` (Task 6 remaps it when ``qira.legacy`` goes).
   """
-  import qira.legacy
-
-  installed = Path(qira.legacy.__file__).resolve().parent / "web"
-  if installed.is_dir():
-    return installed
+  # find_spec locates the package without running it: nothing here imports qira.legacy
+  spec = importlib.util.find_spec("qira.legacy")
+  for location in (spec.submodule_search_locations or []) if spec else []:
+    installed = Path(location).resolve() / "web"
+    if installed.is_dir():
+      return installed
   return Path(__file__).resolve().parents[3] / "web"
 
 

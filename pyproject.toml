@@ -29,9 +29,9 @@ dependencies = [
 ]
 
 [project.scripts]
-qira = "qira.legacy.qira:main"
-# the new core CLI (Stage 1D); unified with `qira` in Stage 2 when the legacy launcher goes
-qira-core = "qira.cli.main:main"
+# one CLI since Task 28; the legacy launcher is only `python -m qira.legacy.qira` (until Task 6)
+qira = "qira.cli.main:main"
+qira-core = "qira.cli.main:main"   # alias of `qira`, removed in Task 6
 
 [dependency-groups]
 dev = [

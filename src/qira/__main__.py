@@ -1,6 +1,5 @@
-"""``python -m qira``: runs the legacy web launcher until Stage 2 brings the new CLI."""
+"""``python -m qira``: the ``qira`` command line (the legacy launcher is ``python -m qira.legacy.qira``)."""
 
-# python -m qira: the legacy CLI until Stage 2 brings the new one
-from qira.legacy.qira import main
+from qira.cli.main import main
 
 main()

@@ -1,8 +1,8 @@
 """The web UI in a real browser (headless Firefox via Selenium).
 
-Serves the synthetic trace from conftest.py with the legacy launcher and with ``qira-core serve``
-(the new server's Socket.IO adapter, Task 21), and a live plugin trace with ``qira-core serve``,
-and checks that the panes fill in.
+Serves the synthetic trace from conftest.py with the new server (``qira`` with the legacy
+launcher's options, ``./qira run`` and ``qira serve``; the Socket.IO adapter of Task 21), and a
+live plugin trace with ``qira serve``, and checks that the panes fill in.
 This caught the socket.io 4 regression where every client module opened its own
 connection, so registers, instructions and memory never rendered.
 
@@ -60,16 +60,21 @@ def _start(cmd, env, tmp_path, port):
 
 
 def _serve_cmd(port, trace_dir, binary):
-  """``qira-core serve``: the new server with the Socket.IO adapter (Task 21)."""
+  """``qira serve``: the new server with the Socket.IO adapter (Task 21)."""
   return [
     sys.executable, "-m", "qira.cli", "--env-file", "", "serve",
     "--host", "127.0.0.1", "--port", str(port), "--trace-dir", str(trace_dir), binary,
   ]  # fmt: skip
 
 
-@pytest.fixture(params=["legacy", "serve"])
+@pytest.fixture(params=["qira", "run", "serve"])
 def server(request, loop_trace, tmp_path):
-  """The synthetic trace served by the legacy launcher or by ``qira-core serve``."""
+  """The synthetic trace, served by the new stack three ways (Task 28).
+
+  ``qira``: the legacy launcher's command line, which ``qira`` still accepts (no command means
+  ``run``; ``--web-port``/``--no-delete-runs`` are aliases); ``run``: ``./qira run``;
+  ``serve``: ``qira serve``.
+  """
   port = _free_port()
   env = dict(
     os.environ,
@@ -77,10 +82,15 @@ def server(request, loop_trace, tmp_path):
     QIRA_ASM_FILE=str(tmp_path / "qira_asm"),
     QIRA_STATIC_CACHE_DIR=str(tmp_path / "static_cache"),
   )
-  if request.param == "legacy":
+  if request.param == "qira":
     cmd = [
       sys.executable, "-m", "qira", "--no-run", "--no-delete-runs", "--host", "127.0.0.1",
       "--web-port", str(port), "--socat-port", str(_free_port()), LOOP,
+    ]  # fmt: skip
+  elif request.param == "run":
+    cmd = [
+      os.path.join(REPO, "qira"), "--env-file", "", "run", "--no-run", "--keep-runs",
+      "--host", "127.0.0.1", "--port", str(port), LOOP,
     ]  # fmt: skip
   else:
     cmd = _serve_cmd(port, loop_trace, LOOP)
@@ -135,7 +145,7 @@ PLUGIN_LOOP = os.path.join(REPO, "tests", "fixtures", "bin", "x86_64", "loop")
 
 @pytest.fixture
 def live_server(tmp_path):
-  """A plugin trace of ``loop`` served by ``qira-core serve``."""
+  """A plugin trace of ``loop`` served by ``qira serve``."""
   from qira.config import Settings
   from qira.core.tracers.qemu_plugin import QemuPluginBackend
 

@@ -23,3 +23,5 @@
 ::: qira.cli.clean
 
 ::: qira.cli.serve
+
+::: qira.cli.run
