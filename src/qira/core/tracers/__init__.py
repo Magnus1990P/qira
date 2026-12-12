@@ -1,6 +1,8 @@
 """Tracer backends: drive a tracer to produce a QIRA change log.
 
-Task 10 provides the :class:`~qira.core.tracers.base.TracerBackend` interface and the
-:class:`~qira.core.tracers.qemu_plugin.QemuPluginBackend` that wraps the existing x86_64 QEMU
-plugin. The angr/wine/pin backends and fork/replay land in later Stage 1 tasks.
+* [base][qira.core.tracers.base]: the :class:`~qira.core.tracers.base.TracerBackend` interface.
+* [qemu_plugin][qira.core.tracers.qemu_plugin]: the
+  :class:`~qira.core.tracers.qemu_plugin.QemuPluginBackend`, which runs the QEMU TCG plugin
+  (i386, x86_64, arm, aarch64, mips/mipsel, ppc, riscv64) and forks traces at a clnum.
+* [guest_env][qira.core.tracers.guest_env]: the minimal environment a traced program gets.
 """

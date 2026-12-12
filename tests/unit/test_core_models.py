@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from qira.core.models import ArchInfo, TraceMeta
+from qira.core.models import ArchInfo, ThreadInfo, TraceMeta
 
 pytestmark = pytest.mark.unit
 
@@ -47,3 +47,17 @@ def test_meta_missing_required_field():
 def test_archinfo_register_count():
   ai = ArchInfo(name="i386", register_names=["EAX", "EIP"], register_size=4, big_endian=False)
   assert ai.register_count == 2
+
+
+def test_meta_threads_flag_round_trip(tmp_path):
+  # Task 16: a format 2 trace says it has thread sidecars; format 1 defaults to one thread
+  assert _meta().threads is False
+  m = _meta(format_version=2, threads=True)
+  m.save(tmp_path / "0.meta.json")
+  back = TraceMeta.load(tmp_path / "0.meta.json")
+  assert (back.format_version, back.threads) == (2, True)
+
+
+def test_thread_info_defaults():
+  t = ThreadInfo(tid=5)
+  assert (t.parent_tid, t.first_clnum, t.instructions, t.forked) == (None, None, 0, False)

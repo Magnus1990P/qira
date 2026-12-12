@@ -2,9 +2,10 @@
 
 Ports ``qira_program.Trace``, with the design the plan calls for: an explicit
 :class:`TraceStore` that owns a trace directory and resolves the ``<id>`` / ``<id>_base`` /
-``<id>_strace`` / ``<id>_syscalls.jsonl`` / ``<id>.meta.json`` paths, and a :class:`Trace` that
-starts **no** background analysis thread. Analysis is computed on first request and cached; the
-caller controls when that happens.
+``<id>_strace`` / ``<id>_syscalls.jsonl`` / ``<id>.meta.json`` / ``<id>_tidmap`` /
+``<id>_threads.jsonl`` paths, and a :class:`Trace` that starts **no** background analysis
+thread. Analysis is computed on first request and cached (per thread); the caller controls when
+that happens.
 """
 
 from __future__ import annotations
@@ -17,8 +18,10 @@ from typing import TYPE_CHECKING
 
 from qira.core import analysis as _analysis
 from qira.core import db as _db
+from qira.core import log as _log
+from qira.core import threads as _threads
 from qira.core.arch import Arch
-from qira.core.models import Syscall
+from qira.core.models import Syscall, ThreadInfo
 
 if TYPE_CHECKING:
   from qira.core.static.store import Static
@@ -31,25 +34,56 @@ class TraceStore:
     self.trace_dir = trace_dir.rstrip("/") or "/"
 
   def path(self, run_id: int, suffix: str = "") -> str:
+    """The path of trace ``run_id``'s file with ``suffix`` (``<dir>/<id><suffix>``)."""
     return os.path.join(self.trace_dir, "%d%s" % (run_id, suffix))
 
   def log_path(self, run_id: int) -> str:
+    """The change log, ``<id>``."""
     return self.path(run_id)
 
   def base_path(self, run_id: int) -> str:
+    """The module map, ``<id>_base``."""
     return self.path(run_id, "_base")
 
   def strace_path(self, run_id: int) -> str:
+    """The syscall text log, ``<id>_strace``."""
     return self.path(run_id, "_strace")
 
   def syscalls_path(self, run_id: int) -> str:
+    """The structured syscall log, ``<id>_syscalls.jsonl``."""
     return self.path(run_id, "_syscalls.jsonl")
 
   def meta_path(self, run_id: int) -> str:
+    """The metadata sidecar, ``<id>.meta.json``."""
     return self.path(run_id, ".meta.json")
 
+  def tidmap_path(self, run_id: int) -> str:
+    """Which thread ran each clnum, ``<id>_tidmap`` (Task 16)."""
+    return self.path(run_id, "_tidmap")
+
+  def threads_path(self, run_id: int) -> str:
+    """The thread lifecycle events, ``<id>_threads.jsonl`` (Task 16)."""
+    return self.path(run_id, "_threads.jsonl")
+
   def exists(self, run_id: int) -> bool:
+    """Whether trace ``run_id``'s change log exists."""
     return os.path.exists(self.log_path(run_id))
+
+  def header(self, run_id: int) -> _log.LogHeader:
+    """The log header of trace ``run_id`` (fork lineage: ``parent_id``, ``first_clnum``)."""
+    with open(self.log_path(run_id), "rb") as f:
+      return _log.read_header(f)
+
+  def forks_of(self, run_id: int) -> list[int]:
+    """The traces forked directly from ``run_id`` (guest ``fork()`` or fork-at-clnum)."""
+    out: list[int] = []
+    for rid in self.runs():
+      try:
+        if rid != run_id and self.header(rid).parent_id == run_id:
+          out.append(rid)
+      except (OSError, ValueError):
+        continue
+    return out
 
   def runs(self) -> list[int]:
     """The numbered trace ids present, sorted (``0``, ``1``, …; sidecars ignored)."""
@@ -85,28 +119,63 @@ class Trace:
     self.store = store
     self.static: Static = static
     self.arch = arch
-    self._analysis: Analysis | None = None
+    self._analysis: dict[int | None, Analysis] = {}
     self.load_base_memory()
 
   @classmethod
   def open(
     cls, store: TraceStore, run_id: int, static, arch: Arch | None = None, wait: bool = True
   ) -> Trace:  # type: ignore[no-untyped-def]
+    """Open trace ``run_id`` from ``store``.
+
+    Args:
+      store: The trace directory.
+      run_id: The trace's number.
+      static (Static | None): The binary's static view, for disassembly and base memory.
+      arch: The fallback arch for a trace without ``meta.json``.
+      wait: Return only once the log present now is indexed.
+    """
     handle = _db.open_trace(store.trace_dir, run_id, arch=arch, wait=wait)
     return cls(handle, run_id, store, static, handle_arch(handle, arch))
 
   # ---- queries -------------------------------------------------------
   def minclnum(self) -> int:
+    """The lowest clnum indexed so far."""
     return self.db.minclnum()
 
   def maxclnum(self) -> int:
+    """The highest clnum indexed so far."""
     return self.db.maxclnum()
 
-  def registers(self, clnum: int = -1) -> dict[str, int]:
-    return self.db.registers(clnum)
+  def registers(self, clnum: int = -1, tid: int | None = None) -> dict[str, int]:
+    """Register values at ``clnum`` by name; see :meth:`qira.core.db.TraceDB.registers`."""
+    return self.db.registers(clnum, tid)
 
-  def raw_registers(self, clnum: int = -1) -> list[int]:
-    return self.db.raw_registers(clnum)
+  def raw_registers(self, clnum: int = -1, tid: int | None = None) -> list[int]:
+    """The register vector at ``clnum`` by slot; see :meth:`qira.core.db.TraceDB.raw_registers`."""
+    return self.db.raw_registers(clnum, tid)
+
+  # ---- threads (Task 16) ---------------------------------------------
+  def tid(self, clnum: int) -> int | None:
+    """The thread that ran ``clnum`` (``None`` for a one-thread, format 1 trace)."""
+    return self.db.tid(clnum)
+
+  def threads(self) -> list[ThreadInfo]:
+    """The trace's threads, in the order they first ran.
+
+    From ``_threads.jsonl`` (spawn, exit, parent) and the ``_tidmap`` runs. A trace without them
+    (format 1, legacy) is one thread: the log header's pid.
+    """
+    events_path = self.store.threads_path(self.run_id)
+    events = _threads.read_thread_events(events_path) if os.path.exists(events_path) else []
+    tidmap = _threads.TidMap.load(self.store.tidmap_path(self.run_id))
+    pid: int | None = None
+    if not events and not tidmap:
+      try:
+        pid = self.store.header(self.run_id).pid
+      except (OSError, ValueError):
+        pid = None
+    return _threads.thread_list(events, tidmap, self.minclnum(), self.maxclnum(), pid)
 
   def memory(self, clnum: int, address: int, length: int, fill_static: bool = True):  # type: ignore[no-untyped-def]
     """``length`` bytes at ``address``: trace values, with static base memory filling gaps."""
@@ -128,18 +197,22 @@ class Trace:
     return _read_strace(self.store.strace_path(self.run_id))
 
   # ---- analysis (lazy, no thread) ------------------------------------
-  def analyse(self, force: bool = False) -> Analysis:
-    """Compute (and cache) the flow, call-depth map, timeline picture for this trace."""
-    if self._analysis is not None and not force:
-      return self._analysis
+  def analyse(self, force: bool = False, tid: int | None = None) -> Analysis:
+    """Compute (and cache) the flow, call-depth map, timeline picture for this trace.
+
+    With ``tid``, for that thread's instructions only (the other clnums are gaps).
+    """
+    cached = self._analysis.get(tid)
+    if cached is not None and not force:
+      return cached
     mn, mx = self.minclnum(), self.maxclnum()
-    flow = _analysis.instruction_flow(self.db, self.static, mn, mx)
+    flow = _analysis.instruction_flow(self.db, self.static, mn, mx, tid=tid)
     dmap = _analysis.hacked_depth_map(flow, self.static, self.arch)
-    _analysis.analyse_calls(self.db, self.static, self.arch, flow, dmap)
+    _analysis.analyse_calls(self.db, self.static, self.arch, flow, dmap, tid=tid)
     picture = _analysis.vtimeline_picture(dmap, mn, mx)
     maxd = max((d for d in dmap if d >= 0), default=0)
-    self._analysis = Analysis(flow=flow, dmap=dmap, picture=picture, maxd=maxd)
-    return self._analysis
+    self._analysis[tid] = Analysis(flow=flow, dmap=dmap, picture=picture, maxd=maxd)
+    return self._analysis[tid]
 
   # ---- base memory ---------------------------------------------------
   def load_base_memory(self) -> None:
@@ -150,8 +223,10 @@ class Trace:
     """
     if self.static is None:
       return
-    forkbase = self._forkbase()
-    base_path = self.store.base_path(forkbase)
+    # a plugin fork (Task 15) has a complete _base of its own; legacy forks only had the root's
+    base_path = self.store.base_path(self.run_id)
+    if not os.path.exists(base_path):
+      base_path = self.store.base_path(self._forkbase())
     if not os.path.exists(base_path):
       return
     with open(base_path, errors="replace") as f:
@@ -205,6 +280,7 @@ def handle_arch(handle: _db.TraceDB, fallback: Arch | None) -> Arch:
 
 
 def _read_syscalls_jsonl(path: str) -> list[Syscall]:
+  """Parse ``<id>_syscalls.jsonl`` (unparsable lines are skipped)."""
   out: list[Syscall] = []
   with open(path, errors="replace") as f:
     for line in f:
@@ -228,6 +304,7 @@ def _read_syscalls_jsonl(path: str) -> list[Syscall]:
 
 
 def _read_strace(path: str) -> list[Syscall]:
+  """Parse the ``<id>_strace`` text (``<clnum> <pid> <call> = <ret>`` lines); empty if absent."""
   if not os.path.exists(path):
     return []
   out: list[Syscall] = []

@@ -7,6 +7,7 @@
 #include <functional>
 #include <utility>
 #include <set>
+#include <string>
 
 #ifndef _WIN32
 #include <stdint.h>
@@ -66,6 +67,17 @@ typedef uint16_t MemoryWithValid;
 typedef uint64_t Address;
 typedef map<Clnum, uint8_t> MemoryCell;
 typedef map<Clnum, uint64_t> RegisterCell;
+typedef uint32_t Tid;
+#define NO_TID (-1)   // "any thread" in a tid filter; "unknown" from FetchTid
+
+// one thread of a multithreaded trace, from <log>_tidmap (Task 16)
+struct ThreadSummary {
+  Tid tid;
+  Clnum first_clnum;    // start of its first run (0 for the thread that ran first)
+  Clnum last_clnum;     // last clnum it ran
+  uint64_t instructions;  // clnums it ran (clnum 0, the start-up, not counted)
+  uint64_t switches;    // how many runs (times it was switched to)
+};
 
 // key of addresstype_to_clnums_: (address, change type)
 typedef pair<Address, char> AddressType;
@@ -103,10 +115,15 @@ public:
   bool ConnectToFileAndStart(char *filename, unsigned int trace_index, int register_size, int register_count, bool is_big_endian);
 
   // these must be threadsafe
-  vector<Clnum> FetchClnumsByAddressAndType(Address address, char type, Clnum start_clnum, Clnum end_clnum, unsigned int limit);
-  vector<struct change> FetchChangesByClnum(Clnum clnum, unsigned int limit);
+  // tid: NO_TID for every thread, else only the clnums/changes/registers of that thread
+  vector<Clnum> FetchClnumsByAddressAndType(Address address, char type, Clnum start_clnum, Clnum end_clnum, unsigned int limit, int64_t tid = NO_TID);
+  vector<struct change> FetchChangesByClnum(Clnum clnum, unsigned int limit, int64_t tid = NO_TID);
   vector<MemoryWithValid> FetchMemory(Clnum clnum, Address address, int len);
-  vector<uint64_t> FetchRegisters(Clnum clnum);
+  vector<uint64_t> FetchRegisters(Clnum clnum, int64_t tid = NO_TID);
+
+  // threads (Task 16): from <log>_tidmap; a log without one has no threads and no tids
+  int64_t FetchTid(Clnum clnum);
+  vector<ThreadSummary> GetThreads();
 
   // simple ones
   map<Address, char> GetPages();
@@ -126,6 +143,20 @@ private:
 
   inline void commit_memory(Clnum clnum, Address a, uint8_t d);
   inline MemoryWithValid get_byte(Clnum clnum, Address a);
+  static uint64_t register_at(const RegisterCell &cell, Clnum clnum);
+
+  // threads: (start clnum, tid) runs from <log>_tidmap, read as the file grows
+  void load_tidmap();
+  int64_t tid_of(Clnum clnum);   // db_lock_ held
+  string tidmap_path_;
+  uint64_t tidmap_bytes_read_;
+  vector<pair<Clnum, Tid> > tidmap_;
+  unordered_map<Tid, vector<RegisterCell> > thread_registers_;
+
+  // records whose clnum is not that of the I record before them (a thread's register writes or
+  // memory accesses written after another thread's instruction): clnum -> entry numbers
+  unordered_map<Clnum, vector<EntryNumber> > late_entries_;
+  Clnum last_i_clnum_;
 
   bool is_big_endian_;
   // the backing of the database

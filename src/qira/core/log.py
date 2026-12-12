@@ -14,8 +14,11 @@ marked "not supported".
 
 from __future__ import annotations
 
+import contextlib
+import os
 import struct
-from typing import BinaryIO
+import tempfile
+from typing import BinaryIO, NamedTuple
 
 # flag bits in the 24-byte change record
 IS_VALID = 0x80000000
@@ -94,6 +97,132 @@ def write_log(path: str, changes: list[Change]) -> None:
     parts.append(_RECORD.pack(address, data, clnum, flags))
   with open(path, "wb") as f:
     f.write(b"".join(parts))
+
+
+class LogHeader(NamedTuple):
+  """Record 0 of a change log (the tracer's ``struct logstate``).
+
+  ``parent_id`` is ``-1`` for a trace that was not forked; for a fork (a guest ``fork()`` or a
+  fork-at-clnum replay) it is the trace it was forked from, and ``first_clnum`` is the clnum the
+  fork started at.
+  """
+
+  change_count: int  # records in the log, the header included
+  max_clnum: int  # the tracer's last clnum
+  is_filtered: int
+  first_clnum: int
+  parent_id: int
+  pid: int
+
+
+_HEADER = struct.Struct("IIIIii")
+
+
+def read_header(f: BinaryIO) -> LogHeader:
+  """Read a log's header record. Raises :class:`ValueError` if the file is too short."""
+  f.seek(0)
+  raw = f.read(_HEADER.size)
+  if len(raw) < _HEADER.size:
+    raise ValueError("not a QIRA change log: header is %d bytes" % len(raw))
+  return LogHeader(*_HEADER.unpack(raw))
+
+
+def replace_file(path: str, data: bytes) -> None:
+  """Write ``data`` to ``path`` atomically: a temporary file in the same directory, renamed over it.
+
+  Rewriting a change log in place (``open(path, "wb")``) truncates it under any reader that has it
+  memory-mapped, and qiradb maps it: that reader then dies of SIGBUS. After a rename the old
+  reader keeps the old file (its inode) until it reopens the path.
+  """
+  directory = os.path.dirname(path) or "."
+  fd, tmp = tempfile.mkstemp(prefix=".%s." % os.path.basename(path), dir=directory)
+  try:
+    with os.fdopen(fd, "wb") as f:
+      f.write(data)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+  except BaseException:
+    with contextlib.suppress(FileNotFoundError):
+      os.unlink(tmp)
+    raise
+
+
+def header_is_final(header: LogHeader) -> bool:
+  """Whether the tracer wrote the final header (it always records the process id then).
+
+  The plugin writes the header when the program exits normally. A program that dies of a signal
+  (a crash, or a run stopped with SIGTERM) leaves only a running record count, with ``pid`` 0.
+  """
+  return header.pid != 0
+
+
+def finish_header(path: str, *, first_clnum: int, parent_id: int) -> LogHeader | None:
+  """Write the header of a log whose tracer died before writing it; ``None`` if it was final.
+
+  The record count and the last clnum come from the complete, valid records in the file (a
+  half-written last record is dropped); ``first_clnum`` and ``parent_id`` from the run's
+  ``meta.json``. The pid is unknown and stays 0, so the header still shows it was repaired.
+  """
+  with open(path, "rb") as f:
+    try:
+      header = read_header(f)
+    except ValueError:
+      return None
+    if header_is_final(header):
+      return None
+    f.seek(RECORD_SIZE)
+    body = f.read()
+    records = read_log(f)
+  fixed = LogHeader(
+    change_count=len(records) + 1,
+    max_clnum=max((r[2] for r in records), default=0),
+    is_filtered=0,
+    first_clnum=first_clnum,
+    parent_id=parent_id,
+    pid=0,
+  )
+  head = _HEADER.pack(*fixed).ljust(RECORD_SIZE, b"\x00")
+  replace_file(path, head + body[: RECORD_SIZE * len(records)])
+  return fixed
+
+
+def finish_replay_header(path: str) -> None:
+  """Write the record count into a ``<id>_replay`` header the tracer did not finish."""
+  with open(path, "rb") as f:
+    count = len(read_log(f))
+    f.seek(RECORD_SIZE)
+    body = f.read(RECORD_SIZE * count)
+  replace_file(path, _RECORD.pack(count + 1, 0, 0, 0) + body)
+
+
+class ReplayedSyscall(NamedTuple):
+  """One syscall from a ``<id>_replay`` file: its result and the bytes the kernel wrote."""
+
+  clnum: int
+  nr: int
+  ret: int
+  writes: list[tuple[int, bytes]]  # (guest address, bytes), in the order the tracer read them
+
+
+def read_replay(path: str) -> list[ReplayedSyscall]:
+  """Read a ``<id>_replay`` file (Task 15).
+
+  The plugin writes one ``IS_SYSCALL`` record per syscall (``address`` = number, ``data`` =
+  return value as an unsigned 64-bit value) followed by ``IS_MEM|IS_WRITE`` records holding up
+  to 8 kernel-written bytes each, least significant byte first. A fork child replays these until
+  its fork point.
+  """
+  with open(path, "rb") as f:
+    records = read_log(f)
+  out: list[ReplayedSyscall] = []
+  for address, data, clnum, flags in records:
+    if flags & IS_SYSCALL:
+      ret = data - (1 << 64) if data >= 1 << 63 else data
+      out.append(ReplayedSyscall(clnum=clnum, nr=address, ret=ret, writes=[]))
+    elif out and flags & IS_MEM:
+      n = (flags & SIZE_MASK) // 8
+      out[-1].writes.append((address, data.to_bytes(8, "little")[:n]))
+  return out
 
 
 def read_mods(path: str) -> list[Change]:

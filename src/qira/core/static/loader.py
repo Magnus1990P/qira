@@ -36,6 +36,7 @@ def load_binary(static: Static) -> None:
 
 
 def _load(static: Static, elf: ELFFile) -> None:
+  """Set the arch and entry, map the ``PT_LOAD`` segments and read the names."""
   static.arch = _arch.detect_arch(static.path)
   static.global_tags["arch"] = static.arch.name
   static.global_tags["entry"] = elf["e_entry"]
@@ -57,6 +58,11 @@ def _load(static: Static, elf: ELFFile) -> None:
 
 
 def _load_relocations(static: Static, elf: ELFFile, section: RelocationSection) -> int:
+  """Name relocation targets ``__<symbol>`` and the PLT stubs ``<symbol>``.
+
+  Returns:
+    The number of relocation names set (PLT stub names not counted).
+  """
   symtable = cast(SymbolTableSection, elf.get_section(section["sh_link"]))
   if symtable.is_null():
     return 0
@@ -86,6 +92,7 @@ def _load_relocations(static: Static, elf: ELFFile, section: RelocationSection) 
 
 
 def _load_symbols(static: Static, section: SymbolTableSection) -> int:
+  """Name each ``STT_FUNC`` symbol's address; return how many were named."""
   ncount = 0
   for symbol in section.iter_symbols():
     if symbol["st_value"] != 0 and symbol.name != "" and symbol["st_info"]["type"] == "STT_FUNC":

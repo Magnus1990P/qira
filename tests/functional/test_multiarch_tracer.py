@@ -22,7 +22,7 @@ import capstone
 import pytest
 from conftest import ARCH_BINS, build_plugin
 
-from qira.config import QiraConfig
+from qira.config import Settings
 from qira.core import arch as _arch
 from qira.core import log
 from qira.core.regaccess import _ByteReader, _parse_base
@@ -45,13 +45,7 @@ def _trace(arch_name: str, tmp_path) -> tuple[str, int, _arch.Arch]:
   if so is None:
     pytest.skip("libqira.so not built (meson setup/compile in tracers/qemu-plugin)")
 
-  config = QiraConfig.from_env(
-    {
-      "QIRA_TRACE_DIR": str(tmp_path),
-      "QIRA_ASM_FILE": str(tmp_path / "asm"),
-      "QIRA_QEMU_PLUGIN": so,
-    }
-  )
+  config = Settings(_env_file=None, trace_dir=tmp_path, asm_file=tmp_path / "asm", qemu_plugin=so)
   result = QemuPluginBackend(config).trace(binary)
   return result.trace_dir, result.run_id, arch
 

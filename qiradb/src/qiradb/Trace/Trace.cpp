@@ -12,6 +12,7 @@
 #include <sys/resource.h>
 #endif
 
+#include <algorithm>
 #include "Trace.h"
 
 #define MP make_pair
@@ -45,6 +46,8 @@ Trace::Trace() {
   trace_index_ = 0;
   is_running_ = true;
   thread_started_ = false;
+  tidmap_bytes_read_ = 0;
+  last_i_clnum_ = INVALID_CLNUM;
 }
 
 // the destructor isn't thread safe wrt to the accessor functions
@@ -137,6 +140,7 @@ bool Trace::ConnectToFileAndStart(char *filename, unsigned int trace_index, int 
   if (DEBUG_TRACE) printf("DEBUG_TRACE: constructing Trace with file %s\n", filename);
 
   trace_index_ = trace_index;
+  tidmap_path_ = string(filename) + "_tidmap";
   is_big_endian_ = is_big_endian;
   register_size_ = register_size;
   register_count_ = register_count;
@@ -165,12 +169,49 @@ bool Trace::ConnectToFileAndStart(char *filename, unsigned int trace_index, int 
   return true;
 }
 
+// Read the (start clnum, tid) pairs appended to <log>_tidmap since the last call. The tracer
+// writes a pair before the I record it starts at, so the pairs read here cover every record
+// this pass indexes. A missing file is a trace without threads.
+void Trace::load_tidmap() {
+  FILE *f = fopen(tidmap_path_.c_str(), "rb");
+  if (f == NULL) return;
+  if (fseek(f, (long)tidmap_bytes_read_, SEEK_SET) == 0) {
+    uint32_t pair_buf[2];
+    vector<pair<Clnum, Tid> > fresh;
+    while (fread(pair_buf, sizeof(pair_buf), 1, f) == 1) {
+      fresh.push_back(MP(pair_buf[0], pair_buf[1]));
+    }
+    if (!fresh.empty()) {
+      RWLOCK_WRLOCK(db_lock_);
+      for (size_t i = 0; i < fresh.size(); i++) {
+        // sorted by start clnum; a repeated start replaces the previous run's tid
+        if (!tidmap_.empty() && tidmap_.back().first == fresh[i].first) tidmap_.back() = fresh[i];
+        else if (tidmap_.empty() || tidmap_.back().first < fresh[i].first) tidmap_.push_back(fresh[i]);
+      }
+      RWLOCK_WRUNLOCK(db_lock_);
+      tidmap_bytes_read_ += fresh.size() * sizeof(pair_buf);
+    }
+  }
+  fclose(f);
+}
+
+int64_t Trace::tid_of(Clnum clnum) {
+  if (tidmap_.empty()) return NO_TID;
+  vector<pair<Clnum, Tid> >::iterator it =
+    upper_bound(tidmap_.begin(), tidmap_.end(), MP(clnum, (Tid)0xFFFFFFFF));
+  if (it == tidmap_.begin()) return tidmap_.front().second;  // before the first run
+  --it;
+  return it->second;
+}
+
 void Trace::process() {
   MUTEX_LOCK(backing_mutex_);
   EntryNumber entry_count = *((EntryNumber*)backing_);  // don't let this change under me
   MUTEX_UNLOCK(backing_mutex_);
 
   if (entries_done_ >= entry_count) return;       // handle the > case better
+
+  load_tidmap();
 
   remap_backing(sizeof(struct change)*entry_count); // what if this fails?
 
@@ -202,6 +243,10 @@ void Trace::process() {
       }
       clnum_to_entry_number_.push_back(entries_done_);
       pages_[c->address & PAGE_MASK] |= PAGE_INSTRUCTION;
+      last_i_clnum_ = c->clnum;
+    } else if (c->clnum != last_i_clnum_) {
+      // not part of the run that follows the last I record: FetchChangesByClnum finds it here
+      late_entries_[c->clnum].push_back(entries_done_);
     }
 
     // addresstype_to_clnums_
@@ -213,6 +258,12 @@ void Trace::process() {
     // registers_
     if (type == 'W' && (c->address < (unsigned int)(register_size_ * register_count_))) {
       registers_[c->address / register_size_][c->clnum] = c->data;
+      int64_t tid = tid_of(c->clnum);
+      if (tid != NO_TID) {
+        vector<RegisterCell> &tregs = thread_registers_[(Tid)tid];
+        if (tregs.empty()) tregs.resize(register_count_);
+        tregs[c->address / register_size_][c->clnum] = c->data;
+      }
     }
 
     // memory_, data_pages_
@@ -268,7 +319,7 @@ void Trace::process() {
 }
 
 vector<Clnum> Trace::FetchClnumsByAddressAndType(Address address, char type,
-      Clnum start_clnum, Clnum end_clnum, unsigned int limit) {
+      Clnum start_clnum, Clnum end_clnum, unsigned int limit, int64_t tid) {
   RWLOCK_RDLOCK(db_lock_);
   vector<Clnum> ret;
   AddressType p = MP(address, type);
@@ -276,6 +327,7 @@ vector<Clnum> Trace::FetchClnumsByAddressAndType(Address address, char type,
   if (it != addresstype_to_clnums_.end()) {
     for (set<Clnum>::iterator it2 = it->second.lower_bound(start_clnum);
          it2 != it->second.end() && *it2 < end_clnum; ++it2) {
+      if (tid != NO_TID && tid_of(*it2) != tid) continue;
       ret.push_back(*it2);
       if (ret.size() == limit) break;
     }
@@ -284,23 +336,37 @@ vector<Clnum> Trace::FetchClnumsByAddressAndType(Address address, char type,
   return ret;
 }
 
-vector<struct change> Trace::FetchChangesByClnum(Clnum clnum, unsigned int limit) {
+// The records of clnum: those from its I record up to the next I record, in log order, then the
+// ones written elsewhere in the log (late_entries_, in log order). A clnum without an I record
+// has none.
+vector<struct change> Trace::FetchChangesByClnum(Clnum clnum, unsigned int limit, int64_t tid) {
   RWLOCK_RDLOCK(db_lock_);
   vector<struct change> ret;
   EntryNumber en = 0;
   if (clnum < clnum_to_entry_number_.size()) {
     en = clnum_to_entry_number_[clnum];
   }
+  if (en != 0 && tid != NO_TID && tid_of(clnum) != tid) {
+    en = 0;
+  }
+  vector<EntryNumber> late;
+  if (en != 0) {
+    unordered_map<Clnum, vector<EntryNumber> >::iterator it = late_entries_.find(clnum);
+    if (it != late_entries_.end()) late = it->second;
+  }
   RWLOCK_UNLOCK(db_lock_);
 
   if (en != 0) {
     MUTEX_LOCK(backing_mutex_);
-    const struct change* c = &backing_[en];
-    for (unsigned int i = 0; limit == 0 || i < limit; i++) {
-      if (en+i >= entries_done_) break;  // don't run off the end
-      if (c->clnum != clnum) break; // on next change already
-      ret.push_back(*c);  // copy?
-      ++c;
+    for (EntryNumber e = en; e < entries_done_; e++) {
+      if (limit != 0 && ret.size() >= limit) break;
+      const struct change* c = &backing_[e];
+      if (e != en && (c->flags & IS_START)) break;  // the next instruction
+      if (c->clnum == clnum) ret.push_back(*c);
+    }
+    for (size_t i = 0; i < late.size(); i++) {
+      if (limit != 0 && ret.size() >= limit) break;
+      if (late[i] < entries_done_) ret.push_back(backing_[late[i]]);
     }
     MUTEX_UNLOCK(backing_mutex_);
   }
@@ -317,13 +383,59 @@ vector<MemoryWithValid> Trace::FetchMemory(Clnum clnum, Address address, int len
   return ret;
 }
 
-vector<uint64_t> Trace::FetchRegisters(Clnum clnum) {
+uint64_t Trace::register_at(const RegisterCell &cell, Clnum clnum) {
+  RegisterCell::const_iterator it = cell.upper_bound(clnum);
+  if (it == cell.begin()) return 0;
+  --it;
+  return it->second;
+}
+
+// The register file at clnum: the last write at or before it, by any thread (tid NO_TID) or by
+// thread tid only (its own registers; 0 for a thread unknown or not yet written).
+vector<uint64_t> Trace::FetchRegisters(Clnum clnum, int64_t tid) {
   RWLOCK_RDLOCK(db_lock_);
   vector<uint64_t> ret;
+  const vector<RegisterCell> *cells = &registers_;
+  if (tid != NO_TID) {
+    unordered_map<Tid, vector<RegisterCell> >::iterator it = thread_registers_.find((Tid)tid);
+    cells = it == thread_registers_.end() ? NULL : &it->second;
+  }
   for (int i = 0; i < register_count_; i++) {
-    RegisterCell::iterator it = registers_[i].upper_bound(clnum);
-    if (it == registers_[i].begin()) ret.push_back(0);
-    else { --it; ret.push_back(it->second); }
+    ret.push_back(cells == NULL ? 0 : register_at((*cells)[i], clnum));
+  }
+  RWLOCK_UNLOCK(db_lock_);
+  return ret;
+}
+
+int64_t Trace::FetchTid(Clnum clnum) {
+  RWLOCK_RDLOCK(db_lock_);
+  int64_t ret = tid_of(clnum);
+  RWLOCK_UNLOCK(db_lock_);
+  return ret;
+}
+
+// The threads in the tidmap, in the order they first ran. A run lasts until the next pair's
+// start clnum (the last one: until the max clnum).
+vector<ThreadSummary> Trace::GetThreads() {
+  RWLOCK_RDLOCK(db_lock_);
+  vector<ThreadSummary> ret;
+  map<Tid, size_t> index;
+  for (size_t i = 0; i < tidmap_.size(); i++) {
+    Clnum start = tidmap_[i].first;
+    Clnum end = (i + 1 < tidmap_.size()) ? tidmap_[i + 1].first - 1 : max_clnum_;
+    if (end < start) end = start;
+    Tid tid = tidmap_[i].second;
+    map<Tid, size_t>::iterator it = index.find(tid);
+    if (it == index.end()) {
+      ThreadSummary t = { tid, start, end, 0, 0 };
+      index[tid] = ret.size();
+      ret.push_back(t);
+      it = index.find(tid);
+    }
+    ThreadSummary &t = ret[it->second];
+    t.last_clnum = end;
+    t.instructions += (uint64_t)(end - start + 1) - (start == 0 ? 1 : 0);
+    t.switches++;
   }
   RWLOCK_UNLOCK(db_lock_);
   return ret;

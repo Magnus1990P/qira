@@ -124,7 +124,7 @@ threads as in UPGRADE.md 1E.
 
 ## Platforms
 
-- [ ] More architectures: riscv32/riscv64, loongarch64, s390x, sparc (After: 1A).
+- [ ] More architectures: riscv32, loongarch64, s390x, sparc (After: 1A; riscv64 is done, Task 12).
 - [ ] macOS hosts: document Docker as the supported path; optional native PIN/DynamoRIO tracer.
 - [ ] System-mode tracing (qemu-system + plugin filtered by process) for kernel or firmware work.
 
@@ -135,7 +135,8 @@ threads as in UPGRADE.md 1E.
 - [ ] Sandboxing of traced binaries in Docker (seccomp profile, no network by default, resource limits)
       (After: 2).
 - [ ] Publish the Python package to PyPI and the Docker image to GHCR (After: 3).
-- [ ] Documentation site (MkDocs) with tutorials and the API reference generated from OpenAPI (After: 2).
+- [ ] Documentation site with tutorials and the REST reference generated from OpenAPI (After: 2).
+      The Python API reference exists (`docs/api.md`, Zensical + mkdocstrings, `zensical.toml`).
 
 ## UX
 

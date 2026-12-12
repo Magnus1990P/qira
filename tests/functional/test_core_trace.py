@@ -13,7 +13,7 @@ import shutil
 import pytest
 from conftest import FIXTURES, LOOP
 
-from qira.config import QiraConfig
+from qira.config import Settings
 from qira.core import db
 from qira.core.tracers.qemu_plugin import QemuPluginBackend
 
@@ -21,7 +21,7 @@ pytestmark = pytest.mark.functional
 
 GOLDEN_LOOP = os.path.join(FIXTURES, "golden", "loop")
 _qemu = shutil.which("qemu-x86_64")
-_plugin = QiraConfig.from_env().qemu_plugin
+_plugin = Settings(_env_file=None).plugin
 
 
 def test_open_golden_loop_with_arch_fallback():
@@ -46,9 +46,7 @@ def test_open_without_meta_or_arch_raises(tmp_path):
 @pytest.mark.skipif(not os.path.exists(_plugin), reason="libqira.so not built")
 def test_capture_and_read_back_via_meta(tmp_path):
   """qira trace loop writes a trace + meta.json that core.db opens via the meta alone."""
-  config = QiraConfig.from_env().with_overrides(
-    trace_file_base=str(tmp_path) + "/", asm_file=str(tmp_path / "asm")
-  )
+  config = Settings(_env_file=None, trace_dir=tmp_path, asm_file=tmp_path / "asm")
   result = QemuPluginBackend(config).trace(LOOP)
 
   assert result.run_id == 0

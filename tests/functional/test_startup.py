@@ -21,20 +21,45 @@ def _fresh(code):
 
 
 def test_entry_point_imports_in_a_fresh_interpreter():
-  r = _fresh("from qira.legacy.qira import main; print('ok')")
+  r = _fresh("from qira.cli.main import main; import qira.server; print('ok')")
   assert r.returncode == 0, r.stderr
   assert r.stdout.strip() == "ok"
 
 
-def test_qira_help_runs():
-  r = _fresh("import sys; sys.argv = ['qira', '--help']; from qira.legacy.qira import main; main()")
+def test_timeline_picture_in_a_fresh_interpreter():
+  # Pillow is imported lazily by the analysis; it must load (libz) on the new path too
+  r = _fresh(
+    "from qira.core.analysis import vtimeline_picture; "
+    "print(vtimeline_picture([0, 1, 1, 0], 0, 4)[:22])"
+  )
   assert r.returncode == 0, r.stderr
-  assert "usage" in r.stdout.lower()
+  assert r.stdout.strip() == "data:image/png;base64,"
+
+
+def test_qira_help_runs():
+  r = _fresh("import sys; sys.argv = ['qira', '--help']; from qira.cli.main import main; main()")
+  assert r.returncode == 0, r.stderr
+  assert "usage" in r.stdout.lower() and "run" in r.stdout and "serve" in r.stdout
 
 
 def test_python_m_qira():
   r = subprocess.run(
-    [sys.executable, "-I", "-m", "qira", "--help"], capture_output=True, text=True, timeout=60
+    [sys.executable, "-I", "-m", "qira", "run", "--help"],
+    capture_output=True,
+    text=True,
+    timeout=60,
+  )
+  assert r.returncode == 0, r.stderr
+  assert "--server" in r.stdout and "--keep-runs" in r.stdout
+
+
+def test_legacy_launcher_is_still_reachable():
+  # only as `python -m qira.legacy.qira`, for comparisons, until Task 6 deletes it
+  r = subprocess.run(
+    [sys.executable, "-I", "-m", "qira.legacy.qira", "--help"],
+    capture_output=True,
+    text=True,
+    timeout=60,
   )
   assert r.returncode == 0, r.stderr
   assert "--web-port" in r.stdout
@@ -50,3 +75,14 @@ def test_legacy_is_under_qira_legacy():
   )
   assert r.returncode == 0, r.stderr
   assert r.stdout.split() == ["True", "True"]
+
+
+def test_the_new_stack_does_not_load_the_legacy_code():
+  # Task 28: nothing under src/qira imports qira.legacy; web_dir() only locates web/
+  r = _fresh(
+    "import sys; from qira.cli.main import cli; from qira.server import create_asgi_app; "
+    "from qira.server.legacy_socketio import web_dir; "
+    "print((web_dir() / 'index.html').is_file(), any(m.startswith('qira.legacy') for m in sys.modules))"
+  )
+  assert r.returncode == 0, r.stderr
+  assert r.stdout.split() == ["True", "False"]

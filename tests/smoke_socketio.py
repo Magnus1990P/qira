@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Socket.IO smoke test against a running QIRA server.
+"""Socket.IO smoke test against a running QIRA server (the legacy one or ``qira-core serve``).
 
   uv run python tests/smoke_socketio.py [--url http://127.0.0.1:3012] [--fork 0]
 
@@ -61,7 +61,8 @@ def main():
     sio.emit("getregisters", (args.fork, clnum), namespace="/qira")
     (regs,) = wait_for("registers")
     named = {r["name"]: r["value"] for r in regs}
-    pc = named.get(arch[0][-1])
+    # the legacy layouts end with the pc; the plugin's (Task 11b+) have segment/base slots after it
+    pc = next((named[n] for n in ("RIP", "EIP", "PC", "pc") if n in named), None)
 
     sio.emit("getinstructions", (args.fork, clnum, clnum - 2, clnum + 3), namespace="/qira")
     (ins,) = wait_for("instructions")

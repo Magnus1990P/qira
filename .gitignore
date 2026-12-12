@@ -59,7 +59,7 @@ devenv.local.yaml
 .vscode/
 .mcp.json
 
-# mkdocs build output (docs-author agent)
+# Zensical build output (docs-author agent)
 site/
 # Hypothesis example database, pytest-benchmark default storage
 .hypothesis/

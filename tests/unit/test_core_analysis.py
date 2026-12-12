@@ -49,3 +49,37 @@ def test_vtimeline_picture_flat_trace_is_none():
 def test_unpack_pointer_endianness():
   data = bytes.fromhex("8877665544332211")
   assert analysis.unpack_pointer(data, X86_64) == 0x1122334455667788
+
+
+class _ThreadedDB:
+  """Answers ``changes`` like TraceDB over a two-thread trace (clnums 1-4: A A B A)."""
+
+  TIDS = {1: 7, 2: 7, 3: 8, 4: 7}
+
+  def changes(self, clnum, limit=0, tid=None):
+    if clnum not in self.TIDS or (tid is not None and self.TIDS[clnum] != tid):
+      return []
+    return [{"address": 0x1000 + clnum, "data": 1, "clnum": clnum, "type": "I", "size": 0}]
+
+
+class _Static(dict):
+  def __missing__(self, addr):
+    return {"instruction": "insn_%x" % addr}
+
+
+def test_instruction_flow_of_one_thread():
+  # Task 16: with a tid, the flow has only that thread's instructions
+  db, static = _ThreadedDB(), _Static()
+  assert [c for _a, _d, c, _i in analysis.instruction_flow(db, static, 0, 6)] == [1, 2, 3, 4]
+  assert [c for _a, _d, c, _i in analysis.instruction_flow(db, static, 0, 6, tid=7)] == [1, 2, 4]
+  assert [c for _a, _d, c, _i in analysis.instruction_flow(db, static, 0, 6, tid=8)] == [3]
+
+
+def test_depth_map_of_a_flow_that_starts_late():
+  # Task 16: one thread's flow can start at any clnum; dmap stays indexed by clnum
+  flow = [(0x1000, 1, 5, "x"), (0x1001, 1, 7, "x")]
+  insn = type("Insn", (), {"is_call": lambda self: False, "size": lambda self: 1})()
+  st = {0x1000: {"instruction": insn}, 0x1001: {"instruction": insn}}
+  dmap = analysis.hacked_depth_map(flow, st, X86_64)
+  assert dmap[5] == 0 and dmap[7] == 0
+  assert dmap[1:5] == [-1, -1, -1, -1] and dmap[6] == -1

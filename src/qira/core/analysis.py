@@ -5,7 +5,8 @@ A Python 3 port of ``middleware/qira_analysis.py``, reduced to the pure analyses
 ``slice``). Each takes the trace's :class:`~qira.core.db.TraceDB`, the binary's
 :class:`~qira.core.static.store.Static` and its :class:`~qira.core.arch.Arch` explicitly, instead
 of reaching into a ``Program``/``Trace`` object's mutable attributes and the global ``tregs``
-tuple. They do not start threads; the caller decides when to run them.
+tuple. They do not start threads; the caller decides when to run them. The flow and call
+analyses take an optional ``tid`` to analyse one thread of a multithreaded trace (Task 16).
 """
 
 from __future__ import annotations
@@ -31,18 +32,24 @@ _STACK_REGS = ("RSP", "ESP", "SP")  # first one the arch has is its stack pointe
 
 
 def _stack_register(arch: Arch) -> str | None:
+  """The arch's stack pointer name (``RSP``/``ESP``/``SP``), or ``None`` if it has none of them."""
   for name in _STACK_REGS:
     if arch.register_index(name) is not None:
       return name
   return None
 
 
-def instruction_flow(db: TraceDB, static: Static, minclnum: int, maxclnum: int) -> list[FlowEntry]:
-  """The executed instruction at each clnum in ``[minclnum, maxclnum)`` as a flow list."""
+def instruction_flow(
+  db: TraceDB, static: Static, minclnum: int, maxclnum: int, tid: int | None = None
+) -> list[FlowEntry]:
+  """The executed instruction at each clnum in ``[minclnum, maxclnum)`` as a flow list.
+
+  With ``tid``, only the instructions thread ``tid`` ran.
+  """
   start = time.time()
   out: list[FlowEntry] = []
   for i in range(minclnum, maxclnum):
-    r = db.changes(i, 1)
+    r = db.changes(i, 1, tid)
     if len(r) != 1:
       continue
     instr = static[r[0]["address"]]["instruction"]  # triggers disassembly
@@ -72,6 +79,8 @@ def hacked_depth_map(flow: list[FlowEntry], static: Static, arch: Arch) -> list[
   branch_delay = False
 
   for address, _data, clnum, _ins in flow:
+    if last_clnum is None and clnum > 1:  # a flow of one thread can start late (Task 16)
+      ret.extend([-1] * (clnum - 1))
     if last_clnum is not None and clnum != last_clnum + 1:
       ret.extend([-1] * (clnum - last_clnum - 1))
     last_clnum = clnum
@@ -144,12 +153,18 @@ def guess_calling_conv(arch: Arch, read_reg_indices: set[int], read_stack: int) 
 
 
 def analyse_calls(
-  db: TraceDB, static: Static, arch: Arch, flow: list[FlowEntry], dmap: list[int]
+  db: TraceDB,
+  static: Static,
+  arch: Arch,
+  flow: list[FlowEntry],
+  dmap: list[int],
+  tid: int | None = None,
 ) -> None:
   """Infer each called function's ABI and argument count, annotating the static functions.
 
   x86/arm only (the register/stack ABI tables are defined for those); other arches are left with
-  their functions' default ``UNKNOWN`` ABI.
+  their functions' default ``UNKNOWN`` ABI. With ``tid`` (a flow of one thread), the registers,
+  the callee's first instruction and the changes inside the call are that thread's.
   """
   stack_reg = _stack_register(arch)
   if arch.name not in ("i386", "x86_64", "arm") or stack_reg is None:
@@ -158,7 +173,7 @@ def analyse_calls(
   assert stack_idx is not None  # _stack_register only returns a name the arch has
   rsize = arch.register_size
 
-  for addr, _data, clnum, _ins in flow:
+  for pos, (addr, _data, clnum, _ins) in enumerate(flow):
     instr = static[addr]["instruction"]
     if not instr.is_call():
       continue
@@ -166,8 +181,11 @@ def analyse_calls(
     if endclnum is None:
       continue
 
-    regs = db.raw_registers(clnum)
-    nxt = db.changes(clnum + 1, 1)
+    regs = db.raw_registers(clnum, tid)
+    if tid is None:
+      nxt = db.changes(clnum + 1, 1)
+    else:  # the thread's next instruction, wherever other threads ran in between
+      nxt = db.changes(flow[pos + 1][2], 1, tid) if pos + 1 < len(flow) else []
     if not nxt:
       continue
     iptr = nxt[0]["address"]
@@ -184,7 +202,7 @@ def analyse_calls(
     init_regs: set[int] = set()
     uninit_regs: set[int] = set()
     for cl in range(clnum + 1, endclnum):
-      changes = db.changes(cl, -1)
+      changes = db.changes(cl, -1, tid)
       argchanges = [
         c for c in changes if c["type"] in "LS" and argrange[0] <= c["address"] <= argrange[1]
       ]
@@ -241,15 +259,19 @@ def slice(db: TraceDB, inclnum: int) -> list[int]:
   """Backward data-slice: clnums before ``inclnum`` whose stores feed its loads (bounded)."""
 
   def is_store(r) -> bool:  # type: ignore[no-untyped-def]
+    """A register write or memory store."""
     return r["type"] in ("W", "S")
 
   def is_load(r) -> bool:  # type: ignore[no-untyped-def]
+    """A register read or memory load."""
     return r["type"] in ("R", "L")
 
   def stores(clnum: int) -> set[int]:
+    """The addresses ``clnum`` wrote (first 100 records)."""
     return {r["address"] for r in db.changes(clnum, 100) if is_store(r)}
 
   def loads(clnum: int) -> set[int]:
+    """The addresses ``clnum`` read (first 100 records)."""
     return {r["address"] for r in db.changes(clnum, 100) if is_load(r)}
 
   clnum = inclnum

@@ -9,7 +9,7 @@ import struct
 
 import pytest
 
-from qira.core import arch, log, regaccess
+from qira.core import arch, log, regaccess, threads
 
 pytestmark = pytest.mark.unit
 
@@ -160,3 +160,27 @@ def test_alias_map_is_arch_specific():
   assert "ip" not in arch.ARM.capstone_alias_map  # ip is R12, not skipped
   # arches without capstone regs_access have no aliases (no R records anyway)
   assert arch.MIPS.capstone_alias_map == {}
+
+
+def test_reads_use_the_running_threads_registers(tmp_path):
+  """Task 16: each thread has its own running register state (from ``_tidmap``)."""
+  code_path = tmp_path / "code.bin"
+  code_path.write_bytes(CODE)
+  (tmp_path / "0_base").write_text("1000-%x 0 %s\n" % (0x1000 + len(CODE), code_path))
+  rsp = _idx("RSP") * RS
+  changes: list[log.Change] = [
+    (rsp, 0xAAAA, 0, V | W | 64),  # thread A's registers at start-up
+    (0x1000, 3, 1, V | START),  # A: mov rbp, rsp (reads rsp)
+    (rsp, 0xBBBB, 2, V | W | 64),  # B's initial registers, before its first I record
+    (0x1003, 1, 2, V | START),  # B: push rax (reads rsp)
+    (0x1000, 3, 3, V | START),  # A again: reads A's rsp, not B's
+  ]
+  log.write_log(str(tmp_path / "0"), changes)
+  threads.write_tidmap(str(tmp_path / "0_tidmap"), [(0, 1), (2, 2), (3, 1)])
+  regaccess.annotate_reads(str(tmp_path), 0, X)
+  reads = {
+    clnum: data
+    for addr, data, clnum, flags in _records(tmp_path / "0")
+    if log.flag_to_type(flags) == "R" and addr == rsp
+  }
+  assert reads == {1: 0xAAAA, 2: 0xBBBB, 3: 0xAAAA}

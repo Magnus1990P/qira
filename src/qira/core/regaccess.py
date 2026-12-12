@@ -12,10 +12,13 @@ only thing qiradb reads). ``R`` records for clnum *N* are inserted immediately a
 clnum's ``I`` record, keeping every clnum's records physically contiguous, which
 ``FetchChangesByClnum`` relies on. Each ``R`` carries the register's value as of the start of
 the instruction (the running write state before the instruction's own ``W`` records), matching
-the legacy tracer.
+the legacy tracer. In a multithreaded trace (Task 16) the running state is kept per thread
+(``<id>_tidmap``): a ``W`` updates the state of the thread that ran its clnum, and an ``R``
+reads the state of the thread running the instruction.
 
 Instruction bytes come from the files mapped in ``<id>_base`` (the plugin's module map), the
-same source ``static2`` disassembles from, so no separate disassembly file is needed (the
+same source the static analyser reads library code from
+(:meth:`~qira.core.trace.Trace.load_base_memory`), so no separate disassembly file is needed (the
 nixpkgs ``qemu-user`` is built without a disassembler, so ``<id>_asm`` is often empty).
 
 The sub-register folding and the pc skip are arch-driven (:attr:`Arch.capstone_aliases`,
@@ -34,10 +37,13 @@ import capstone
 
 from qira.core import log
 from qira.core.arch import Arch
+from qira.core.threads import TidMap
 
 
 @dataclass(frozen=True)
 class _Module:
+  """One ``<id>_base`` line: the guest range ``[start, end)`` mapped from ``path`` at ``offset``."""
+
   start: int
   end: int
   offset: int
@@ -45,6 +51,7 @@ class _Module:
 
 
 def _parse_base(path: str) -> list[_Module]:
+  """The modules in a ``<id>_base`` file (``lo-hi offset path`` lines); empty if it is absent."""
   mods: list[_Module] = []
   if not os.path.exists(path):
     return mods
@@ -69,6 +76,7 @@ class _ByteReader:
     self._cache: dict[str, bytes] = {}
 
   def read(self, vaddr: int, length: int) -> bytes | None:
+    """Up to ``length`` bytes at ``vaddr`` from the module mapping it, or ``None`` if unmapped."""
     for m in self._mods:
       if m.start <= vaddr < m.end:
         data = self._cache.get(m.path)
@@ -126,8 +134,8 @@ def _maybe_write_asm(
 
   The plugin writes ``<id>_asm`` via ``qemu_plugin_insn_disas``, but a ``qemu-user`` built
   without a disassembler (nixpkgs) produces nothing, so the file is empty. We already have the
-  capstone text for every executed pc, so we write it in the ``"<pc>:  <text>"`` form the
-  reader (``qira_program.read_asm_file``) expects. An asm file the plugin already populated is
+  capstone text for every executed pc, so we write it in the ``"<pc>:  <text>"`` form of the
+  legacy ``<id>_asm`` format (read by ``qira.legacy``'s ``read_asm_file`` until Task 6). An asm file the plugin already populated is
   left untouched.
   """
   asm_path = os.path.join(trace_dir, "%d_asm" % run_id)
@@ -152,10 +160,19 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   Idempotent-ish: re-running appends no duplicates because existing ``R`` records are dropped
   and recomputed. Register reads come from capstone's ``regs_access``, folded to QIRA slots via
   the arch's alias map; capstone supports that only for x86/arm/aarch64, so mips/ppc/riscv traces
-  get no ``R`` records.
+  get no ``R`` records. Also fills an empty ``<id>_asm`` from the capstone disassembly.
+
+  Args:
+    trace_dir: The trace directory.
+    run_id: The trace to rewrite.
+    arch: The trace's architecture.
+
+  Returns:
+    The number of ``R`` records inserted.
   """
   log_path = os.path.join(trace_dir, str(run_id))
   base_path = os.path.join(trace_dir, "%d_base" % run_id)
+  tidmap = TidMap.load(os.path.join(trace_dir, "%d_tidmap" % run_id))
 
   with open(log_path, "rb") as f:
     header = f.read(log.RECORD_SIZE)
@@ -170,17 +187,18 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   disasm_cache: dict[int, tuple[tuple[int, ...], str]] = {}
 
   out: list[log.Change] = []
-  regvals: dict[int, int] = {}
+  thread_regs: dict[int | None, dict[int, int]] = {}  # tid -> register state (None: no tidmap)
   added = 0
   for address, data, clnum, flags in changes:
     ctype = log.flag_to_type(flags)
     if ctype == "R":
       continue  # drop prior R records; we recompute them
     if ctype == "W" and address < reg_bytes and address % regsize == 0:
-      regvals[address] = data
+      thread_regs.setdefault(tidmap.tid(clnum), {})[address] = data
     out.append((address, data, clnum, flags))
     if ctype != "I":
       continue
+    regvals = thread_regs.setdefault(tidmap.tid(clnum), {})
     pc = address
     cached = disasm_cache.get(pc)
     if cached is None:
@@ -197,9 +215,10 @@ def annotate_reads(trace_dir: str, run_id: int, arch: Arch) -> int:
   _maybe_write_asm(trace_dir, run_id, disasm_cache)
 
   # rewrite: original header with an updated entry count (header + all records)
+  # (atomically: a reader such as the server may have the log memory-mapped; see replace_file)
   new_header = struct.pack("I", len(out) + 1) + header[4:]
-  with open(log_path, "wb") as f:
-    f.write(new_header)
-    for address, data, clnum, flags in out:
-      f.write(log._RECORD.pack(address, data, clnum, flags))
+  body = b"".join(
+    log._RECORD.pack(address, data, clnum, flags) for address, data, clnum, flags in out
+  )
+  log.replace_file(log_path, new_header + body)
   return added
