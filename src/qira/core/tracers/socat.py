@@ -222,6 +222,7 @@ class SocatServer:
         manager = self.manager
 
         async def to_program() -> None:
+            """Copy the client's bytes to the program's stdin; close it at the client's EOF."""
             try:
                 while data := await reader.read(_CHUNK):
                     await manager.write(run_id, data)

@@ -101,10 +101,12 @@ async def _serve(config: Settings, binary: str, args: list[str], extra: Mapping[
   watchers: set[asyncio.Task[None]] = set()
 
   async def report_exit(run_id: int) -> None:
+    """Print the run's end once it has ended."""
     info = await manager.wait(run_id)
     click.echo("run %d %s (code %s)" % (run_id, info.state.value, info.returncode))
 
   def on_run(run: RunInfo, peer: str) -> None:
+    """Print a new run and watch for its end."""
     click.echo("run %d: %s from %s" % (run.run_id, run.kind, peer))
     task = asyncio.create_task(report_exit(run.run_id))
     watchers.add(task)

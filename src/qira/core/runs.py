@@ -105,36 +105,52 @@ class _Handle(Protocol):
   run_id: int
 
   @property
-  def stdin(self) -> asyncio.StreamWriter | None: ...  # noqa: D102
+  def stdin(self) -> asyncio.StreamWriter | None:
+    """The program's stdin pipe."""
+    ...
 
   @property
-  def stdout(self) -> asyncio.StreamReader | None: ...  # noqa: D102
+  def stdout(self) -> asyncio.StreamReader | None:
+    """The program's stdout (and stderr) pipe."""
+    ...
 
   @property
-  def returncode(self) -> int | None: ...  # noqa: D102
+  def returncode(self) -> int | None:
+    """The exit status, once the program has exited."""
+    ...
 
-  async def wait(self) -> TraceResult: ...  # noqa: D102
+  async def wait(self) -> TraceResult:
+    """Wait for the exit and finish the trace."""
+    ...
 
-  def terminate(self) -> None: ...  # noqa: D102
+  def terminate(self) -> None:
+    """Ask the run to stop (SIGTERM)."""
+    ...
 
-  def kill(self) -> None: ...  # noqa: D102
+  def kill(self) -> None:
+    """Kill the run (SIGKILL)."""
+    ...
 
 
 class Backend(Protocol):
   """The asyncio half of a tracer backend (:class:`~qira.core.tracers.qemu_plugin.QemuPluginBackend`)."""
 
-  async def start(  # noqa: D102
+  async def start(
     self, binary: str, args: list[str] | None = None, *, env_extra: Mapping[str, str] | None = None
-  ) -> _Handle: ...
+  ) -> _Handle:
+    """Start tracing ``binary`` with piped stdin/stdout."""
+    ...
 
-  async def start_fork(  # noqa: D102
+  async def start_fork(
     self,
     parent_id: int,
     clnum: int,
     *,
     registers: Mapping[str, int] | None = None,
     memory: Mapping[int, bytes] | None = None,
-  ) -> _Handle: ...
+  ) -> _Handle:
+    """Start a fork of ``parent_id`` at ``clnum`` with piped stdin/stdout."""
+    ...
 
 
 class _Run:
@@ -191,6 +207,7 @@ class Subscription:
     return self._chunks()
 
   async def _chunks(self) -> AsyncIterator[bytes]:
+    """Yield the queued chunks until the end marker."""
     while (chunk := await self._queue.get()) is not None:
       yield chunk
 

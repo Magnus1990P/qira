@@ -392,6 +392,7 @@ class QemuPluginBackend(TracerBackend):
             raise
 
         def finish(returncode: int | None) -> TraceResult:
+            """Finish this run's trace (called by ``RunHandle.wait``)."""
             return self._complete(meta, run_id, before, arch, qemu_bin, returncode)
 
         return RunHandle(run_id=run_id, process=proc, finish=finish)
@@ -495,6 +496,7 @@ def _blocking(launch: Coroutine[Any, Any, RunHandle]) -> TraceResult:
     """
 
     async def run() -> TraceResult:
+        """Start the run and wait for its finished trace."""
         handle = await launch
         return await handle.wait()
 
