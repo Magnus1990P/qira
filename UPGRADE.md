@@ -79,6 +79,7 @@ All merged into `develop` (`chore/docs-update` on 2026-12-11) except Task 18, wh
 | Task 16: multithreaded programs (Stage 1E) | `feature/threads` | The plugin keeps per-thread state in a per-vCPU scoreboard and serializes record writes under one lock; every record carries its own thread's clnum (so a threaded log has late, out-of-order records). New sidecars `<id>_tidmap` (thread per clnum) and `<id>_threads.jsonl` (spawn/fork/exit); `meta.json` `format_version` 2. qiradb: per-thread register history, `fetch_tid`, `get_threads`, `tid` filters, late records indexed by clnum (+ conformance). Core: `ThreadInfo`, `Trace.threads()`, `tid` on queries and `analyse`, per-thread `R` records. A guest fork child now copies exactly the history up to the fork. API/UI parts are Stages 2/3. [Report](docs/tasks/16-threads.md). |
 | Task 18: settings + CLI package (Stage 2) | `feature/server-config-cli` | `qira.config.Settings` (pydantic-settings, flat, frozen) replaces `QiraConfig`; precedence option > environment > `.env` > default; every A3 name kept (`QIRA_STATIC_CACHE_DIR` → `cache_dir`, `QIRA_WEB_PORT` → `port`); server fields `host` (IP address or host name), `port`, `socat_port` (+`fork_port`), `with_static`, `cors_origins`, `log_level`, `max_runs`. `src/qira/cli/` package (`qira.cli.main:main`) with `--env-file`, `config show [--json]` (value + source) and `clean` (replaces `--flush-cache`). [Report](docs/tasks/18-server-config-cli.md). |
 | Task 22: run manager + socat successor (Stage 2) | `feature/server-socat` | `QemuPluginBackend.start`/`start_fork` → `RunHandle` (asyncio; `trace()`/`fork_at()` are blocking wrappers); trace ids reserved with `O_EXCL` and guest-fork children found by header lineage, so concurrent runs are safe; a program that dies of a signal gets its log header rebuilt (the plugin writes it only at a normal exit). `core/runs.py` `RunManager` (stdin, output listeners with backlog, `max_runs`, kill, shutdown); `core/tracers/socat.py` `SocatServer` (socat port: a run per connection; fork port: queued forks); `qira-core trace --server`; `interact` fixture. Stacked branches from here to Task 28 (the user's choice). [Report](docs/tasks/22-server-socat.md). |
+| Task 19: REST API, read endpoints (Stage 2) | `feature/server-rest` | `src/qira/server/`: `create_app(settings)` (lifespan opens the program and trace store; no globals), `ServerState` (lazy, kept-open traces; analysis cached per maxclnum), `services.py` (the legacy query logic on `qira.core`, shared with the Task 21 adapter), `schemas.py` (hex-string addresses; no `env` anywhere, A10). `/api/v1`: health, program, arch, pmaps, traces, trace detail, registers, memory, instructions, clnums, changes, strace, timeline, threads, with `tid`. OpenAPI validated. [Report](docs/tasks/19-server-rest.md). |
 | Dependabot | `chore/dependabot` | `.github/dependabot.yml`: weekly version-update PRs against `develop` for uv (the workspace `uv.lock`), docker (`docker/`), github-actions and pre-commit. GitHub reads it from the default branch, so it takes effect once merged into `master`. |
 | Minimal trace environment | `feature/trace-env` | The user's decision on the Task 15 question: a traced program gets only the system's variables (`core/tracers/guest_env.py`: `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), plus the names in `QIRA_TRACE_ENV` and `qira-core trace --env NAME=VALUE`, so shell secrets never reach `meta.json` or `_env` (A10). [Task 15 report, question 1](docs/tasks/15-tracer-fork.md#open-questions-for-the-user). |
 | Cleanup and docs | `chore/docs-update` | Dropped the orphan PhantomJS script `tests/load_page.js` and the unused `plugin_so` fixture; fixed stale notes in `.env.example`, `qiradb/README.md` and the golden-fixture README; docstrings in `src/qira` at 100% (interrogate) and one API reference page per package (`docs/api.md` → `docs/reference/*.md`). The user approved the docstring gates (interrogate `fail-under` 95, ruff `D` with the google convention for `src/`, in CI and pre-commit) and the move from mkdocs-material to **Zensical** (`zensical.toml`; `uv run --group docs zensical build --strict`), which fixes I15. |
@@ -105,7 +106,7 @@ Windows under Wine (Tasks 17 and 24) is deferred to the end of the queue. Next:
 
 1. ~~Merge `chore/docs-update` into `develop`~~ (done by the user on 2026-12-11).
 2. **Stage 2, server:** ~~Task 18 (settings + CLI package)~~ (done) → ~~22 (run manager, socat successor, the
-   `interact` fixture)~~ (done) → 19 (REST read API) → 27 (REST actions) → 20 (WebSocket) → 21 (Socket.IO
+   `interact` fixture)~~ (done) → ~~19 (REST read API)~~ (done) → 27 (REST actions) → 20 (WebSocket) → 21 (Socket.IO
    adapter for `web/`) → 28 (`qira` cut-over to the new server).
 3. **Stage 2, deployment:** Task 23 (Docker compose deployment and `docs/deploy.md`; the user
    builds and runs it) → Task 29 (the interactive user-perspective test: manual procedure plus
@@ -261,7 +262,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 |---|------|--------|--------------------|---------------------------|
 | 18 | [x] Stage 2 settings + CLI package: pydantic-settings `Settings` replacing `QiraConfig` (A3 names kept), `src/qira/cli/`, `qira-core clean`/`config show` ([report](docs/tasks/18-server-config-cli.md)) | `feature/server-config-cli` | Task 16, `feature/trace-env` | — |
 | 22 | [x] Stage 2 run manager + network services: async runs with stdin/stdout, `core/runs.py`, asyncio socat server (socat + fork port), `qira-core trace --server`, the `interact` fixture ([report](docs/tasks/22-server-socat.md)) | `feature/server-socat` | Tasks 15, 18 | — |
-| 19 | [ ] Stage 2 REST API part 1: FastAPI `create_app`, `/api/v1` read endpoints (+ `threads`, `tid`), OpenAPI; never serves `env` (A10) | `feature/server-rest` | Tasks 16, 18 | — |
+| 19 | [x] Stage 2 REST API part 1: FastAPI `create_app`, `/api/v1` read endpoints (+ `threads`, `tid`), OpenAPI; never serves `env` (A10) ([report](docs/tasks/19-server-rest.md)) | `feature/server-rest` | Tasks 16, 18 | — |
 | 27 | [ ] Stage 2 REST API part 2: `POST /runs`, fork, delete, navigate, slice, analysis, static endpoints | `feature/server-rest-actions` | Tasks 19, 22 | — |
 | 20 | [ ] Stage 2 WebSocket `/api/v1/ws`: envelope, `TraceWatcher` (replaces `mwpoll`), `run.stdin/stdout/exited` | `feature/server-ws` | Tasks 19, 22 | — |
 | 21 | [ ] Stage 2 Socket.IO adapter: every event `web/` uses, on the core; `web/` via `StaticFiles`; `qira-core serve`; `test_ui.py` against it | `feature/server-socketio-adapter` | Tasks 20, 27 | — |
@@ -1512,8 +1513,8 @@ until the server binds).
 | `GET /traces/{fork}/registers?clnum=` | `getregisters` |
 | `GET /traces/{fork}/memory?clnum=&address=&length=` | `getmemory` |
 | `GET /traces/{fork}/instructions?clnum=&before=&after=` | `getinstructions` |
-| `GET /traces/{fork}/clnums?address=&types=&limit=` | `getclnum` |
-| `GET /traces/{fork}/changes?address=&type=&cview=&cscale=` | `getchanges` |
+| `GET /traces/{fork}/clnums?clnum=&types=&limit=` | `getclnum` |
+| `GET /traces/{fork}/changes?address=&type=&start=&end=&cscale=&clnum=` | `getchanges` |
 | `GET /traces/{fork}/navigate?clnum=&direction=` | `navigatefunction` |
 | `GET /traces/{fork}/strace` | `strace` push (initial state) |
 | `GET /traces/{fork}/slice?clnum=` | `doslice` |
