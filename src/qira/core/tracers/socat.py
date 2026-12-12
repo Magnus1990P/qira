@@ -24,6 +24,7 @@ import logging
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from qira.core.runs import RunError, RunInfo, RunManager
 
@@ -89,6 +90,7 @@ class SocatServer:
             ``None`` with ``port=0`` too).
         env_extra: Variables added to each traced program's minimal environment.
         on_run: Called with each run a connection started and the client's address.
+        run_options: More options for each traced run (``gate`` for ``--gate-trace``).
     """
 
     def __init__(
@@ -102,6 +104,7 @@ class SocatServer:
         fork_port: int | None = None,
         env_extra: Mapping[str, str] | None = None,
         on_run: RunCallback | None = None,
+        run_options: Mapping[str, Any] | None = None,
     ):
         settings = manager.settings
         self.manager = manager
@@ -113,6 +116,7 @@ class SocatServer:
             fork_port = 0 if self.port == 0 else self.port + 1
         self.fork_port = fork_port
         self.env_extra = dict(env_extra or {})
+        self.run_options = dict(run_options or {})
         self.on_run = on_run
         self.forks = ForkQueue()
         self._servers: list[asyncio.Server] = []
@@ -171,7 +175,9 @@ class SocatServer:
         await self._session(
             reader,
             writer,
-            lambda: self.manager.start(self.binary, self.args, env_extra=self.env_extra),
+            lambda: self.manager.start(
+                self.binary, self.args, env_extra=self.env_extra, **self.run_options
+            ),
         )
 
     async def _on_fork_client(

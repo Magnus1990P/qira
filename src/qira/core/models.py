@@ -58,6 +58,7 @@ class TraceMeta(BaseModel):
       forked).
     cwd: The program's working directory.
     seed: The QEMU ``-seed`` (``AT_RANDOM`` and the guest's PRNG).
+    gate: The pc tracing started at (``--gate-trace``), or ``None``.
   """
 
   # 1: one thread. 2 (Task 16): the trace has ``<id>_tidmap`` / ``<id>_threads.jsonl`` and its
@@ -83,6 +84,9 @@ class TraceMeta(BaseModel):
   env: dict[str, str] | None = None
   cwd: str | None = None
   seed: int | None = None
+  # ``qira run --gate-trace``: the plugin traces nothing until this pc runs (Task 28); a fork
+  # must re-run with the same gate so its clnums line up with the parent's
+  gate: int | None = None
 
   @property
   def register_count(self) -> int:

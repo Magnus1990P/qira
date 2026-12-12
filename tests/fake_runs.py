@@ -80,9 +80,11 @@ class FakeBackend:
   def __init__(self):
     self.handles = []
     self.calls = []
+    self.options = []
 
-  async def start(self, binary, args=None, *, env_extra=None):
+  async def start(self, binary, args=None, *, env_extra=None, **options):
     self.calls.append(("start", binary, args, env_extra))
+    self.options.append(options)
     return self._new()
 
   async def start_fork(self, parent_id, clnum, *, registers=None, memory=None):

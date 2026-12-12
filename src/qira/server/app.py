@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -65,6 +65,7 @@ def create_app(
   state: ServerState | None = None,
   manager: RunManager | None = None,
   socat: tuple[str, Sequence[str]] | None = None,
+  socat_options: Mapping[str, Any] | None = None,
   watch_interval: float = DEFAULT_INTERVAL,
 ) -> FastAPI:
   """Build the QIRA server app.
@@ -75,6 +76,8 @@ def create_app(
     state: A ready :class:`ServerState` (tests); ``binary`` is then ignored.
     manager: The run manager (tests); default: one on the QEMU plugin backend.
     socat: ``(binary, args)`` to serve on the socat and fork ports (a ``--server`` run).
+    socat_options: More :class:`~qira.core.tracers.socat.SocatServer` arguments (``env_extra``,
+      ``run_options``, ``on_run``).
     watch_interval: Seconds between :class:`~qira.server.watcher.TraceWatcher` polls (``0``:
       no watcher, for tests that drive it by hand).
   """
@@ -97,7 +100,7 @@ def create_app(
     if watch_interval > 0:
       watcher.start()
     if socat is not None:
-      app.state.socat = SocatServer(runs, socat[0], socat[1])
+      app.state.socat = SocatServer(runs, socat[0], socat[1], **dict(socat_options or {}))
       await app.state.socat.start()
     logger.info(
       "serving %s (%d traces in %s)",

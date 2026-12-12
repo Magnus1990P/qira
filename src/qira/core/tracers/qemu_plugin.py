@@ -157,8 +157,12 @@ class QemuPluginBackend(TracerBackend):
         seed: int | None = None,
         parent: int | None = None,
         start_clnum: int | None = None,
+        gate: int | None = None,
     ) -> list[str]:
-        """The tracer argv. ``parent``/``start_clnum`` make it a fork-at-clnum replay."""
+        """The tracer argv. ``parent``/``start_clnum`` make it a fork-at-clnum replay.
+
+        ``gate`` makes the plugin trace nothing until that pc runs (``--gate-trace``).
+        """
         arch = self.resolve_arch(binary)
         qemu_bin = self._find_qemu(arch.qemu_target)
         spec = "%s,dir=%s,run=%d,asm=%s" % (
@@ -171,6 +175,8 @@ class QemuPluginBackend(TracerBackend):
             spec += ",tracelibs=on"
         if parent is not None:
             spec += ",parent=%d,start_clnum=%d" % (parent, start_clnum or 0)
+        if gate is not None:
+            spec += ",gate=0x%x" % gate
         cmd = [*self._no_aslr_prefix(), qemu_bin]
         if seed is not None:
             cmd += ["-seed", str(seed)]
@@ -186,6 +192,7 @@ class QemuPluginBackend(TracerBackend):
         cwd: str | None = None,
         seed: int | None = None,
         env_extra: Mapping[str, str] | None = None,
+        gate: int | None = None,
     ) -> TraceResult:
         """Trace ``binary`` to completion (blocking; :meth:`start` is the asyncio form).
 
@@ -193,9 +200,11 @@ class QemuPluginBackend(TracerBackend):
         without it the program gets :func:`.guest_env.guest_env` of this process's environment
         (system variables, ``QIRA_TRACE_ENV`` names) plus ``env_extra``. All are recorded in
         ``meta.json`` so the trace can be forked (:meth:`fork_at`). The program's stdout and
-        stderr are this process's.
+        stderr are this process's. ``gate``: trace nothing until that pc runs.
         """
-        meta = self._trace_meta(binary, args, env=env, cwd=cwd, seed=seed, env_extra=env_extra)
+        meta = self._trace_meta(
+            binary, args, env=env, cwd=cwd, seed=seed, env_extra=env_extra, gate=gate
+        )
         return _blocking(self._launch(meta, stdin=stdin, stdout=None, stderr=None))
 
     async def start(
@@ -210,6 +219,7 @@ class QemuPluginBackend(TracerBackend):
         cwd: str | None = None,
         seed: int | None = None,
         env_extra: Mapping[str, str] | None = None,
+        gate: int | None = None,
     ) -> RunHandle:
         """Start tracing ``binary`` and return at once with a :class:`RunHandle`.
 
@@ -219,7 +229,9 @@ class QemuPluginBackend(TracerBackend):
         ``await handle.wait()`` finishes the trace (``meta.json``, ``R`` records, guest-fork
         children) after the program exits.
         """
-        meta = self._trace_meta(binary, args, env=env, cwd=cwd, seed=seed, env_extra=env_extra)
+        meta = self._trace_meta(
+            binary, args, env=env, cwd=cwd, seed=seed, env_extra=env_extra, gate=gate
+        )
         return await self._launch(meta, stdin=stdin, stdout=stdout, stderr=stderr)
 
     def _trace_meta(
@@ -231,6 +243,7 @@ class QemuPluginBackend(TracerBackend):
         cwd: str | None,
         seed: int | None,
         env_extra: Mapping[str, str] | None,
+        gate: int | None = None,
     ) -> TraceMeta:
         """The run description (binary, argv, guest env, cwd, seed) of a new trace."""
         binary = os.path.realpath(binary)
@@ -253,6 +266,7 @@ class QemuPluginBackend(TracerBackend):
             env=dict(env),
             cwd=cwd,
             seed=secrets.randbelow(1 << 31) if seed is None else seed,
+            gate=gate,
         )
 
     def fork_at(  # type: ignore[override]
@@ -381,6 +395,7 @@ class QemuPluginBackend(TracerBackend):
             seed=meta.seed,
             parent=meta.parent_id if forking else None,
             start_clnum=meta.start_clnum if forking else None,
+            gate=meta.gate,
         )
         try:
             proc = await asyncio.create_subprocess_exec(

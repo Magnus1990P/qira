@@ -24,7 +24,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from enum import StrEnum
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -136,9 +136,14 @@ class Backend(Protocol):
   """The asyncio half of a tracer backend (:class:`~qira.core.tracers.qemu_plugin.QemuPluginBackend`)."""
 
   async def start(
-    self, binary: str, args: list[str] | None = None, *, env_extra: Mapping[str, str] | None = None
+    self,
+    binary: str,
+    args: list[str] | None = None,
+    *,
+    env_extra: Mapping[str, str] | None = None,
+    **options: Any,
   ) -> _Handle:
-    """Start tracing ``binary`` with piped stdin/stdout."""
+    """Start tracing ``binary`` (piped stdin/stdout unless ``options`` say otherwise)."""
     ...
 
   async def start_fork(
@@ -249,14 +254,22 @@ class RunManager:
     args: Sequence[str] = (),
     *,
     env_extra: Mapping[str, str] | None = None,
+    inherit_stdio: bool = False,
+    **options: Any,
   ) -> RunInfo:
     """Start tracing ``binary`` with ``args``; its stdin and stdout are piped to this manager.
+
+    With ``inherit_stdio`` the program uses this process's terminal instead (``qira run``
+    without ``--server``); then it has no stdin to write to and no output to follow. Other
+    ``options`` go to the backend's ``start`` (``gate=`` for ``--gate-trace``).
 
     Raises:
       RunLimitError: ``max_runs`` runs are running.
     """
     self._check_limit()
-    handle = await self.backend.start(binary, list(args), env_extra=env_extra)
+    if inherit_stdio:
+      options.update(stdin=None, stdout=None, stderr=None)
+    handle = await self.backend.start(binary, list(args), env_extra=env_extra, **options)
     info = RunInfo(
       run_id=handle.run_id, kind="trace", binary=binary, argv=list(args), started=time.time()
     )
