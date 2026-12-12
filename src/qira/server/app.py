@@ -2,8 +2,11 @@
 
 The app has no module globals. Its lifespan opens the program and the trace store
 (:class:`~qira.server.state.ServerState`, ``app.state.qira``), creates the
-:class:`~qira.core.runs.RunManager` for runs started over the API (``app.state.runs``) and, for a
-``--server`` run, the socat server (``app.state.socat``). On shutdown the runs are stopped. The
+:class:`~qira.core.runs.RunManager` for runs started over the API (``app.state.runs``), the
+WebSocket :class:`~qira.server.ws.Hub` (``app.state.hub``) with its
+:class:`~qira.server.watcher.TraceWatcher`, and, for a ``--server`` run, the socat server
+(``app.state.socat``). On shutdown the watcher and the runs are stopped. The WebSocket is
+``/api/v1/ws``. The
 REST API lives under ``/api/v1`` and its OpenAPI document at ``/api/v1/openapi.json``.
 
 Example:
@@ -27,10 +30,12 @@ from fastapi.responses import JSONResponse
 from qira.config import Settings
 from qira.core.runs import RunLimitError, RunManager, RunNotRunningError, UnknownRunError
 from qira.core.tracers.socat import SocatServer
-from qira.server import api, api_actions, api_static
+from qira.server import api, api_actions, api_static, ws
 from qira.server.actions import ConflictError
 from qira.server.state import NoProgramError, ServerState, TraceNotFoundError
 from qira.server.static import GraphvizMissingError, StaticDisabledError, StaticLookupError
+from qira.server.watcher import DEFAULT_INTERVAL, TraceWatcher
+from qira.server.ws import Hub
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +63,7 @@ def create_app(
   state: ServerState | None = None,
   manager: RunManager | None = None,
   socat: tuple[str, Sequence[str]] | None = None,
+  watch_interval: float = DEFAULT_INTERVAL,
 ) -> FastAPI:
   """Build the QIRA server app.
 
@@ -67,6 +73,8 @@ def create_app(
     state: A ready :class:`ServerState` (tests); ``binary`` is then ignored.
     manager: The run manager (tests); default: one on the QEMU plugin backend.
     socat: ``(binary, args)`` to serve on the socat and fork ports (a ``--server`` run).
+    watch_interval: Seconds between :class:`~qira.server.watcher.TraceWatcher` polls (``0``:
+      no watcher, for tests that drive it by hand).
   """
 
   @asynccontextmanager
@@ -78,7 +86,11 @@ def create_app(
     runs = manager or RunManager(settings)
     app.state.qira = st
     app.state.runs = runs
+    app.state.hub = Hub(runs)
     app.state.socat = None
+    watcher = TraceWatcher(st, app.state.hub, watch_interval)
+    if watch_interval > 0:
+      watcher.start()
     if socat is not None:
       app.state.socat = SocatServer(runs, socat[0], socat[1])
       await app.state.socat.start()
@@ -91,9 +103,11 @@ def create_app(
     try:
       yield
     finally:
+      await watcher.stop()
       if app.state.socat is not None:
         await app.state.socat.close()
       await runs.shutdown()
+      await app.state.hub.close()
 
   app = FastAPI(
     title="QIRA",
@@ -114,6 +128,7 @@ def create_app(
   app.include_router(api.router, prefix=API_PREFIX)
   app.include_router(api_actions.router, prefix=API_PREFIX)
   app.include_router(api_static.router, prefix=API_PREFIX)
+  app.include_router(ws.router, prefix=API_PREFIX)
 
   async def error(request: Request, exc: Exception) -> JSONResponse:
     """Map a service exception to its status (:data:`ERROR_STATUS`) with the message."""

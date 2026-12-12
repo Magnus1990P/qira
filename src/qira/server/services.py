@@ -61,6 +61,15 @@ def arch(state: ServerState) -> s.ArchOut:
 
 
 # ---- traces ------------------------------------------------------------
+def clnum_range(trace) -> tuple[int, int]:  # type: ignore[no-untyped-def]
+  """``(minclnum, maxclnum)`` of a trace; ``(0, 0)`` while nothing is indexed.
+
+  qiradb reports an empty trace's ``minclnum`` as ``2**32 - 1``.
+  """
+  mn, mx = trace.minclnum(), trace.maxclnum()
+  return (mx, mx) if mn > mx else (mn, mx)
+
+
 def resolve_tid(trace, tid: int | None) -> int | None:  # type: ignore[no-untyped-def]
   """The ``tid`` to pass to qiradb: ``None`` for "every thread".
 
@@ -97,12 +106,13 @@ def _summary_fields(state: ServerState, fork: int) -> dict:
   if meta is not None:  # the header of a live trace is not final yet; meta.json is
     parent, start = meta.parent_id, meta.start_clnum
   threads = trace.db.threads()
+  mn, mx = clnum_range(trace)
   return {
     "fork": fork,
     "parent": parent if parent >= 0 and parent != fork else None,
     "start_clnum": start,
-    "minclnum": trace.minclnum(),
-    "maxclnum": trace.maxclnum(),
+    "minclnum": mn,
+    "maxclnum": mx,
     "threads": max(1, len(threads)),
     "finished": meta is not None,
   }

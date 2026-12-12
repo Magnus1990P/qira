@@ -224,3 +224,26 @@ def test_fork_errors_reach_the_caller_and_take_no_slot():
     await m.start("/bin/fake")  # the failed fork took no slot
 
   run(main())
+
+
+def test_listeners_hear_of_each_new_run_before_any_output():
+  async def main():
+    m, b = _manager()
+    seen = []
+
+    def on_start(info):
+      seen.append((info.run_id, info.kind))
+      seen.append(m.subscribe(info.run_id))  # subscribing here misses nothing
+
+    def broken(info):
+      raise RuntimeError("listener bug")
+
+    m.add_listener(broken)
+    m.add_listener(on_start)
+    await m.start("/bin/fake")
+    b.handles[0].exit(0, b"first bytes")
+    out = b"".join([c async for c in seen[1]])
+    return seen[0], out
+
+  first, out = run(main())
+  assert first == (0, "trace") and out == b"first bytes"

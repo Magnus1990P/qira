@@ -22,7 +22,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from enum import StrEnum
 from typing import Literal, Protocol
 
@@ -232,6 +232,15 @@ class RunManager:
     self.backend: Backend = backend  # type: ignore[assignment]
     self.backlog = backlog
     self._runs: dict[int, _Run] = {}
+    self._listeners: list[Callable[[RunInfo], None]] = []
+
+  def add_listener(self, callback: Callable[[RunInfo], None]) -> None:
+    """Call ``callback`` with each run as it starts (the WebSocket hub follows every run).
+
+    It is called on the event loop, right after the run is registered, so a
+    :meth:`subscribe` made in it misses no output.
+    """
+    self._listeners.append(callback)
 
   # ---- starting ------------------------------------------------------
   async def start(
@@ -295,6 +304,11 @@ class RunManager:
     self._runs[info.run_id] = run
     run.task = asyncio.create_task(self._pump(run), name="qira-run-%d" % info.run_id)
     logger.info("run %d started (%s)", info.run_id, info.kind)
+    for callback in self._listeners:
+      try:
+        callback(info.model_copy())
+      except Exception:  # a listener must not stop the run
+        logger.exception("run listener failed for run %d", info.run_id)
     return info.model_copy()
 
   async def _pump(self, run: _Run) -> None:

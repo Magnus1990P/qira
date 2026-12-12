@@ -125,6 +125,14 @@ class TraceDB:
         raise TimeoutError("qiradb did not finish indexing %s" % self.log_path)
       time.sleep(0.02)
 
+  def did_update(self) -> bool:
+    """Whether qiradb finished an indexing pass since the last call (a live trace grew).
+
+    Each call resets it. :meth:`wait_for_update` also consumes it, so a watcher that polls this
+    should also compare :meth:`maxclnum`.
+    """
+    return bool(self._db.did_update())
+
   # ---- queries -------------------------------------------------------
   def minclnum(self) -> int:
     """The lowest clnum indexed so far."""
