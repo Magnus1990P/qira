@@ -25,3 +25,5 @@
 ::: qira.server.ws
 
 ::: qira.server.watcher
+
+::: qira.server.legacy_socketio

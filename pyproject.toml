@@ -25,6 +25,7 @@ dependencies = [
   "python-dotenv>=1.0",
   "fastapi>=0.115",
   "uvicorn>=0.32",
+  "python-socketio>=5.12",
 ]
 
 [project.scripts]

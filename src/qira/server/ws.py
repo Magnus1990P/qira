@@ -25,6 +25,7 @@ import asyncio
 import base64
 import contextlib
 import logging
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -305,6 +306,7 @@ class Hub:
     self.clients: set[Client] = set()
     self.manager = manager
     self._tasks: set[asyncio.Task[None]] = set()
+    self._listeners: list[Callable[[BaseModel], None]] = []
     if manager is not None:
       manager.add_listener(self.follow_run)
 
@@ -318,8 +320,17 @@ class Hub:
     """Forget a connection."""
     self.clients.discard(client)
 
+  def add_listener(self, callback: Callable[[BaseModel], None]) -> None:
+    """Also call ``callback`` with every published message (the Socket.IO adapter, Task 21)."""
+    self._listeners.append(callback)
+
   def publish(self, message: BaseModel) -> None:
     """Send ``message`` to every client that should get it (see :data:`FORK_EVENTS`)."""
+    for callback in self._listeners:
+      try:
+        callback(message)
+      except Exception:  # a listener must not stop the others
+        logger.exception("hub listener failed on %s", getattr(message, "type", message))
     kind = getattr(message, "type", "")
     fork = getattr(getattr(message, "payload", None), "fork", None)
     for client in list(self.clients):

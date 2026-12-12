@@ -1,7 +1,8 @@
 """The static-analysis queries and edits (Task 27), ported from the legacy ``qira_webstatic``.
 
-They are served only when the server runs with static analysis (``QIRA_WITH_STATIC``); otherwise
-:func:`require_static` raises :class:`StaticDisabledError` (a 404). Shared by the REST API and
+Names and tags (from the binary's symbols) need only a program; the views, functions, graphs and
+edits need static analysis (``QIRA_WITH_STATIC``). Otherwise :func:`require_static` raises
+:class:`StaticDisabledError` (a 404). Shared by the REST API and
 the Socket.IO adapter. Graph layout uses Graphviz's ``dot`` in a temporary directory (the legacy
 ``/dot`` used fixed files in ``/tmp``); without Graphviz, :class:`GraphvizMissingError` (a 503).
 """
@@ -35,22 +36,29 @@ class StaticLookupError(LookupError):
   """No function or name at the requested place."""
 
 
-def require_static(state: ServerState) -> Static:
-  """The program's static store (raises :class:`StaticDisabledError`)."""
-  if not state.settings.with_static or state.program is None:
+def require_static(state: ServerState, *, analysis: bool = True) -> Static:
+  """The program's static store (raises :class:`StaticDisabledError`).
+
+  Names and tags come from the binary's symbols and work whenever there is a program
+  (``analysis=False``), as in the legacy server; views, functions, graphs and edits of the
+  analysis need ``QIRA_WITH_STATIC``.
+  """
+  if state.program is None:
+    raise StaticDisabledError("no program: start the server with a binary or record a trace")
+  if analysis and not state.settings.with_static:
     raise StaticDisabledError("static analysis is off (start the server with QIRA_WITH_STATIC=1)")
   return state.program.static
 
 
 def names(state: ServerState, addresses: Iterable[int]) -> dict[str, str]:
   """The names of those addresses that have one, keyed by hex address (legacy ``getnames``)."""
-  st = require_static(state)
+  st = require_static(state, analysis=False)
   return {hex(a): t["name"] for a, t in st.get_tags(["name"], list(addresses)).items()}
 
 
 def goto(state: ServerState, name: str) -> int:
   """The address named ``name`` (legacy ``gotoname``; raises :class:`StaticLookupError`)."""
-  addr = require_static(state).get_address_by_name(name)
+  addr = require_static(state, analysis=False).get_address_by_name(name)
   if addr is None:
     raise StaticLookupError("no address is named %r" % name)
   return addr
@@ -58,7 +66,7 @@ def goto(state: ServerState, name: str) -> int:
 
 def tags(state: ServerState, addresses: Iterable[int]) -> list[s.TagsOut]:
   """Name, comment and function start of each address (legacy ``gettagsa``)."""
-  st = require_static(state)
+  st = require_static(state, analysis=False)
   out = []
   for a in addresses:
     t = st[a]
@@ -78,7 +86,7 @@ def tags(state: ServerState, addresses: Iterable[int]) -> list[s.TagsOut]:
 
 def all_tags(state: ServerState, addresses: Iterable[int]) -> list[dict[str, str]]:
   """Every tag of each address, as strings (legacy ``gettagss``)."""
-  st = require_static(state)
+  st = require_static(state, analysis=False)
   return [st[a].todict() for a in addresses]
 
 
@@ -92,7 +100,7 @@ def set_tags(state: ServerState, changes: Mapping[int, Mapping[str, object]]) ->
   Raises:
     ValueError: A tag that clients may not set.
   """
-  st = require_static(state)
+  st = require_static(state, analysis=False)
   for values in changes.values():
     bad = set(values) - SETTABLE_TAGS
     if bad:

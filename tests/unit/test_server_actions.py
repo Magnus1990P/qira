@@ -232,9 +232,14 @@ def sclient(trace_dir, tmp_path):
     yield c
 
 
-def test_static_is_404_when_off(client):
-  r = client.get(API + "/static/names", params={"addrs": "0x400536"})
+def test_static_analysis_is_404_when_off_but_names_work(client):
+  r = client.get(API + "/static/view", params={"address": "0x400536"})
   assert r.status_code == 404 and "QIRA_WITH_STATIC" in r.json()["detail"]
+  assert client.get(API + "/static/function/0x400536").status_code == 404
+  # names and tags come from the ELF's symbols, as in the legacy UI
+  entry = client.app.state.qira.program.static["entry"]
+  assert client.get(API + "/static/tags", params={"addrs": hex(entry)}).status_code == 200
+  assert client.get(API + "/static/names", params={"addrs": hex(entry)}).status_code == 200
 
 
 def test_static_names_goto_and_tags(sclient):

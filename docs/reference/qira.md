@@ -21,3 +21,5 @@
 ::: qira.cli.config
 
 ::: qira.cli.clean
+
+::: qira.cli.serve

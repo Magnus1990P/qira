@@ -1,6 +1,7 @@
 """The ``/api/v1/static`` endpoints (Task 27): names, tags, views, graphs and edits.
 
-They answer only when the server runs with static analysis (``QIRA_WITH_STATIC``; 404 otherwise).
+Names and tags need only a program (they come from the binary's symbols, as in the legacy UI); the
+views, functions, graphs and edits need static analysis (``QIRA_WITH_STATIC``; 404 otherwise).
 """
 
 from __future__ import annotations

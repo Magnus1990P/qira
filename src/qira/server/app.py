@@ -22,10 +22,12 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp
 
 from qira.config import Settings
 from qira.core.runs import RunLimitError, RunManager, RunNotRunningError, UnknownRunError
@@ -88,6 +90,9 @@ def create_app(
     app.state.runs = runs
     app.state.hub = Hub(runs)
     app.state.socat = None
+    legacy = getattr(app.state, "legacy", None)  # the Socket.IO adapter (Task 21)
+    if legacy is not None:
+      app.state.hub.add_listener(legacy)
     watcher = TraceWatcher(st, app.state.hub, watch_interval)
     if watch_interval > 0:
       watcher.start()
@@ -108,6 +113,8 @@ def create_app(
         await app.state.socat.close()
       await runs.shutdown()
       await app.state.hub.close()
+      if legacy is not None:
+        await legacy.close()
 
   app = FastAPI(
     title="QIRA",
@@ -141,4 +148,14 @@ def create_app(
   return app
 
 
-__all__ = ["API_PREFIX", "ERROR_STATUS", "create_app"]
+def create_asgi_app(settings: Settings, **kwargs: Any) -> ASGIApp:
+  """The whole server: :func:`create_app` plus the Socket.IO adapter and the ``web/`` UI.
+
+  This is what ``qira-core serve`` runs. Takes the arguments of :func:`create_app`.
+  """
+  from qira.server import legacy_socketio
+
+  return legacy_socketio.install(create_app(settings, **kwargs))
+
+
+__all__ = ["API_PREFIX", "ERROR_STATUS", "create_app", "create_asgi_app"]

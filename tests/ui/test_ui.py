@@ -1,6 +1,8 @@
 """The web UI in a real browser (headless Firefox via Selenium).
 
-Starts ./qira on the synthetic trace from conftest.py and checks that the panes fill in.
+Serves the synthetic trace from conftest.py with the legacy launcher and with ``qira-core serve``
+(the new server's Socket.IO adapter, Task 21), and a live plugin trace with ``qira-core serve``,
+and checks that the panes fill in.
 This caught the socket.io 4 regression where every client module opened its own
 connection, so registers, instructions and memory never rendered.
 
@@ -37,36 +39,10 @@ def _free_port():
   return port
 
 
-@pytest.fixture
-def server(loop_trace, tmp_path):
-  port = _free_port()
-  env = dict(
-    os.environ,
-    QIRA_TRACE_DIR=str(loop_trace),
-    QIRA_ASM_FILE=str(tmp_path / "qira_asm"),
-    QIRA_STATIC_CACHE_DIR=str(tmp_path / "static_cache"),
-  )
+def _start(cmd, env, tmp_path, port):
+  """Start a server command; yield its URL once the port accepts connections."""
   log = open(tmp_path / "server.log", "w")
-  proc = subprocess.Popen(
-    [
-      sys.executable,
-      "-m",
-      "qira",
-      "--no-run",
-      "--no-delete-runs",
-      "--host",
-      "127.0.0.1",
-      "--web-port",
-      str(port),
-      "--socat-port",
-      str(_free_port()),
-      LOOP,
-    ],
-    cwd=REPO,
-    env=env,
-    stdout=log,
-    stderr=subprocess.STDOUT,
-  )
+  proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
   try:
     end = time.time() + 30
     while True:
@@ -81,6 +57,34 @@ def server(loop_trace, tmp_path):
   finally:
     proc.terminate()
     proc.wait(10)
+
+
+def _serve_cmd(port, trace_dir, binary):
+  """``qira-core serve``: the new server with the Socket.IO adapter (Task 21)."""
+  return [
+    sys.executable, "-m", "qira.cli", "--env-file", "", "serve",
+    "--host", "127.0.0.1", "--port", str(port), "--trace-dir", str(trace_dir), binary,
+  ]  # fmt: skip
+
+
+@pytest.fixture(params=["legacy", "serve"])
+def server(request, loop_trace, tmp_path):
+  """The synthetic trace served by the legacy launcher or by ``qira-core serve``."""
+  port = _free_port()
+  env = dict(
+    os.environ,
+    QIRA_TRACE_DIR=str(loop_trace),
+    QIRA_ASM_FILE=str(tmp_path / "qira_asm"),
+    QIRA_STATIC_CACHE_DIR=str(tmp_path / "static_cache"),
+  )
+  if request.param == "legacy":
+    cmd = [
+      sys.executable, "-m", "qira", "--no-run", "--no-delete-runs", "--host", "127.0.0.1",
+      "--web-port", str(port), "--socat-port", str(_free_port()), LOOP,
+    ]  # fmt: skip
+  else:
+    cmd = _serve_cmd(port, loop_trace, LOOP)
+  yield from _start(cmd, env, tmp_path, port)
 
 
 @pytest.fixture
@@ -124,3 +128,38 @@ def test_ui_panes_fill_in(server, browser):
   # select the stack slot written at clnum 0; the hexdump shows the stored bytes
   browser.execute_script('$("#control_daddr").val("%s").trigger("change");' % hex(STACK - 8))
   wait.until(lambda d: "88 77 66 55 44 33 22 11" in _text(d, "#hexdump"))
+
+
+PLUGIN_LOOP = os.path.join(REPO, "tests", "fixtures", "bin", "x86_64", "loop")
+
+
+@pytest.fixture
+def live_server(tmp_path):
+  """A plugin trace of ``loop`` served by ``qira-core serve``."""
+  from qira.config import Settings
+  from qira.core.tracers.qemu_plugin import QemuPluginBackend
+
+  settings = Settings(
+    _env_file=None, trace_dir=tmp_path / "t", asm_file=tmp_path / "asm", cache_dir=tmp_path / "c"
+  )
+  if not os.path.exists(settings.plugin) or shutil.which("qemu-x86_64") is None:
+    pytest.skip("needs libqira.so and qemu-x86_64 (devenv shell)")
+  QemuPluginBackend(settings).trace(PLUGIN_LOOP, [], stdin=subprocess.DEVNULL)
+  port = _free_port()
+  env = dict(os.environ, QIRA_CACHE_DIR=str(tmp_path / "c"))
+  yield from _start(_serve_cmd(port, tmp_path / "t", PLUGIN_LOOP), env, tmp_path, port)
+
+
+def test_ui_on_a_live_plugin_trace(live_server, browser):
+  browser.get(live_server)
+  wait = WebDriverWait(browser, 20)
+  wait.until(lambda d: d.execute_script("return typeof stream !== 'undefined' && stream.connected"))
+  # the UI selects the last clnum of fork 0 on its own; go to a clnum inside main()
+  wait.until(lambda d: d.execute_script("return Session.get('max_clnum') !== undefined"))
+  browser.execute_script('$("#control_clnum").val("80").trigger("change");')
+  wait.until(lambda d: "RIP" in _text(d, "#regviewer") and "0x" in _text(d, "#idump"))
+  regs = _text(browser, "#regviewer")
+  assert "RSP: 0x" in regs and "FS_BASE" in regs  # the plugin's 30-slot x86_64 layout
+  assert len(_text(browser, "#idump").splitlines()) > 5
+  wait.until(lambda d: _text(d, "#strace").strip() != "")
+  assert "write" in _text(browser, "#strace") or "brk" in _text(browser, "#strace")

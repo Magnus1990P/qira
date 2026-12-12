@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import click
 
-from qira.cli import clean, config, trace, view
+from qira.cli import clean, config, serve, trace, view
 from qira.cli.common import CliState
 
 
@@ -37,6 +37,7 @@ cli.add_command(view.info)
 cli.add_command(view.show)
 cli.add_command(config.config)
 cli.add_command(clean.clean)
+cli.add_command(serve.serve)
 
 
 def main() -> None:

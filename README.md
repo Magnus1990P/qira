@@ -90,6 +90,11 @@ Two commands exist until Stage 2 merges them:
   * `qira-core fork RUN CLNUM [--reg NAME=VALUE] [--mem ADDR=HEX]` re-runs trace RUN up to CLNUM
     (the program's syscalls are answered from the trace), applies the edits and runs on live. A
     guest `fork()` gets its own trace.
+  * `qira-core serve [BINARY] [--host H] [--port N] [--trace-dir DIR] [--static]` serves the
+    traces in the trace dir with the new server: the legacy web UI at `http://HOST:PORT/`
+    (through a Socket.IO adapter), the REST API under `/api/v1` (interactive docs at
+    `/api/v1/docs`) and live data on the WebSocket `/api/v1/ws`. Runs and forks can be started
+    from the API (`POST /api/v1/runs`, `POST /api/v1/traces/{fork}/fork`).
   * `qira-core info BINARY` identifies a binary (ELF, PE, Mach-O); `qira-core show BINARY RUN`
     summarises a trace.
   * `qira-core config show [--json]` prints the effective settings and where each value came
