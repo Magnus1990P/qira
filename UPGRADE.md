@@ -14,7 +14,7 @@ replacements exist). The work is done in this order; each step must leave the pr
 | 2 | Task 2 | Compare the plugin's traces with the legacy capture — **done** | Task 5 |
 | 3 | Stage 0 | Baseline, golden traces, repo hygiene, CI (Tasks 8–9) — **done** | — |
 | 4 | Stage 1 | **Core** for Linux: full QEMU plugin tracer (1A), qiradb build + conformance suite (1C), Python 3 core package (1D), multithreaded programs (1E) — **done** (Tasks 10–16; 1A has no legacy throughput figure). The Windows part (1B) is **deferred**: order 12 | 0 |
-| 5 | Stage 2 (server) | **Server**: pydantic-settings + click CLI (18), run manager + socat successor (22), REST API (19, 27), WebSocket (20), a temporary Socket.IO adapter that keeps `web/` working (21), the `qira` cut-over (28) | 1 |
+| 5 | Stage 2 (server) | **Server**: pydantic-settings + click CLI (18), run manager + socat successor (22), REST API (19, 27), WebSocket (20), a temporary Socket.IO adapter that keeps `web/` working (21), the `qira` cut-over (28) — **done** (stacked branches, not merged yet) | 1 |
 | 6 | Stage 2 (deployment) | **Docker** deploys QIRA and its attached systems (compose, operating guide; Task 23) and the **interactive user-perspective test** (Task 29), then the user runs it (**U1**) | Tasks 28, 23 |
 | 7 | Tasks 7, 25, 26 | Port the remaining Python 2 code that is kept: angr tracer (7), concrete executor on claripy (25), IDA plugin, CTF scripts, autogen (26) | Stage 2 (Task 28) |
 | 8 | Task 6 | **Remove the legacy code** (everything but `web/` and the adapter) | Stage 2, Tasks 7, 25, 26 |
@@ -107,9 +107,25 @@ The legacy launcher is only `python -m qira.legacy.qira`.
 
 The order is the table at the top of this file. Done: Tasks 1–3, 5, **Stage 0** (8–9) and
 **Stage 1 for Linux** (Tasks 10–16: core foundation, x86_64 fidelity 11 + 11b, multi-arch tracer,
-qiradb wheel + conformance, core package, fork/replay, threads), all merged into `develop`.
+qiradb wheel + conformance, core package, fork/replay, threads), all merged into `develop`, and
+**Stage 2, server** (Tasks 18, 22, 19, 27, 20, 21, 28), on branches waiting to be merged.
 The Docker stages (Task 13's `qiradb-build`, Task 12's widened `QEMU_TARGETS`/Meson build) still
 have to be built by the user.
+
+**Start here next session** (state of 2026-12-12):
+
+* The user merges, in this order: `feature/server-config-cli` (18), `feature/server-socat` (22),
+  `feature/server-rest` (19), `feature/server-rest-actions` (27), `feature/server-ws` (20),
+  `feature/server-socketio-adapter` (21), `feature/server-cutover` (28). Then `uv sync` once, so
+  `.venv/bin/qira` is the new CLI. If the merges have not happened yet, Task 23 branches from
+  `feature/server-cutover` (stacked, as for Tasks 22–28).
+* Task 23 needs from the user: build the current images once (`docker/test.sh`, I5) and answer
+  open question 6 (one `qira` service or several). Claude cannot run docker. The runtime image
+  also needs `graphviz` (Task 27).
+* Small open items Stage 2 left (none blocks Task 23): I17 and I18 (ruff format of `arch.py`, lint
+  of `src/qira/core/tracers/`) as one small commit; I12 (a Firefox profile preference in
+  `test_ui.py`); the plugin's missing final header on a fatal signal (the backend repairs it;
+  Task 22 report); analysis of very large live traces is recomputed in full (Task 20 report).
 
 **Linux first** (the user's decision of 2026-12-11): finish QIRA on Linux before other functions.
 Windows under Wine (Tasks 17 and 24) is deferred to the end of the queue. Next:
@@ -131,11 +147,11 @@ Carried over from finished tasks (not blockers):
 
 * **Task 16:** fork-at-clnum replay of a multithreaded trace is not deterministic (thread scheduling
   is not recorded); the replay stops at the first syscall mismatch and continues live.
-* **Task 15:** the legacy server's `forkat` still raises `NotImplementedError` (no new features on
-  `qira.legacy`); Tasks 27/21 put forking on `QemuPluginBackend.fork_at` (REST and the adapter).
-  The `web/` UI itself never emits `forkat` (I16), so until Stage 3 a fork is made with
-  `qira fork` or the REST API. The report's environment question is decided (A10,
-  `feature/trace-env`); the Stage 2 API (Task 19) must still not serve a trace's `env`.
+* **Task 15:** forking works through `qira fork`, `POST /api/v1/traces/{fork}/fork` and the
+  adapter's `forkat` (Tasks 27/21); the legacy server's `forkat` still raises (it is not on any
+  user path since Task 28). The `web/` UI has no fork control (I16), so until Stage 3 a fork is
+  made with `qira fork` or the REST API. No API response carries a trace's `env` (A10, tested in
+  Task 19).
 * **Task 12:** capstone's `regs_access` covers x86/arm/aarch64 only, so mips/ppc/riscv64 get no `R`
   records; the QEMU mips target exposes no registers through the plugin API, so mips records
   I/L/S and the pc only (see the Task 12 report).
@@ -670,6 +686,13 @@ builds the images and runs the compose stack and its test profile, and sends the
 then records it in the report. Before this task the user should also have built the current images
 once (Tasks 12/13 stages, I5).
 
+**Checked against the code (2026-12-12, after Task 28):** `qira serve [BINARY]` and
+`qira run [--server] BINARY` exist (`src/qira/cli/serve.py`, `run.py`) and serve the whole app
+(`qira.server.create_asgi_app`: REST, WebSocket, the Socket.IO adapter, `web/`). `QIRA_CACHE_DIR`
+is the new name of `QIRA_STATIC_CACHE_DIR` (both work). `create_app(socat=…)` serves the socat
+and fork ports for `qira run --server`. `tests/functional/test_qira_run.py` shows how to drive
+`qira run` and the socat path from a test.
+
 **Goal** (the user's decision of 2026-12-11): Docker deploys QIRA and every attached system that
 can run in a container; every supporting system that cannot is described with how to operate it.
 
@@ -677,8 +700,8 @@ can run in a container; every supporting system that cannot is described with ho
 1. **Image (`docker/Dockerfile` runtime stage):** `ENTRYPOINT ["qira"]`, default `CMD ["serve"]`;
    `QIRA_HOST=0.0.0.0`, `QIRA_TRACE_DIR=/var/lib/qira/traces`,
    `QIRA_STATIC_CACHE_DIR=/var/lib/qira/cache` (owned by the non-root `qira` user); a
-   `HEALTHCHECK` on `/api/v1/health` with the image's Python (no curl in the image); Graphviz if
-   Task 27 needs it for `/static/graph`; the `interact` fixture next to `loop` in
+   `HEALTHCHECK` on `/api/v1/health` with the image's Python (no curl in the image); `graphviz`
+   (Task 27: `/static/graph` and the UI's `/dot` answer 503 without it); the `interact` fixture next to `loop` in
    `/opt/qira/examples/`. Drop the planned `WITH_WINE` argument (Windows is deferred).
 2. **`compose.yaml`** (repo root, so `docker compose` finds it):
    * service `qira`: the runtime image. It contains the server/API, the UI (`web/` through the
