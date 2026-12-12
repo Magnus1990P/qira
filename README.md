@@ -10,12 +10,13 @@
 This is the Python 3 fork of QIRA, being modernised to run on Debian 13. Done so far: the Python 3
 port (Task 1), the QEMU 11.1 plugin tracer replacing the QEMU 2.5 fork (Tasks 3, 5, 11, 12), the
 CI and golden fixtures (Stage 0), the qiradb wheel and conformance suite (Task 13), the new core
-package `qira.core` with its `qira-core` command (Tasks 10, 14), fork/replay (Task 15) and
-multithreaded programs (Task 16). Linux comes first: next is the FastAPI server with a Docker
-deployment of the whole stack and an interactive user test (Stage 2), then the removal of the
-legacy code and the new UI (Stage 3). Tracing Windows binaries under Wine is deferred until QIRA
-on Linux is complete. See [UPGRADE.md](UPGRADE.md) for the roadmap, what is in progress and the
-open issues.
+package `qira.core` (Tasks 10, 14), fork/replay (Task 15), multithreaded programs (Task 16), and
+the new server (Stage 2: settings and CLI, runs with stdin/stdout and the socat port, the REST API,
+the WebSocket, a Socket.IO adapter that keeps the current UI working, and `qira` itself on the new
+stack; Tasks 18–22, 27, 28). Linux comes first: next are a Docker deployment of the whole stack and
+an interactive user test, then the removal of the legacy code and the new UI (Stage 3). Tracing
+Windows binaries under Wine is deferred until QIRA on Linux is complete. See [UPGRADE.md](UPGRADE.md)
+for the roadmap, what is in progress and the open issues.
 
 ## Supported OS
 
@@ -76,40 +77,47 @@ operating guide is planned (UPGRADE.md Task 23).
 
 ## Using it
 
-Two commands exist until Stage 2 merges them:
+One command, `qira` (`./qira` in a checkout; `qira-core` is an alias until the legacy code goes):
 
-* `qira BINARY [ARGS]` (`./qira`): the legacy launcher and web UI (port 3002, `--web-port`). It
-  traces with the plugin, but forking from the UI is not supported.
-* `qira-core`: the new core, no web UI.
-  * `qira-core trace BINARY [ARGS]` records a trace (and `<id>.meta.json`); `--trace-dir`,
-    `--asm`, `--env NAME=VALUE`.
-  * `qira-core trace --server [--socat-port N] [--host H] BINARY [ARGS]` listens on the socat
-    port (`QIRA_SOCAT_PORT`, default 4000) until Ctrl-C: every connection is a new traced run with
-    the program's stdin and stdout on the socket (`nc 127.0.0.1 4000`), and each run id is
-    printed. Closing the connection gives the program EOF. Up to `QIRA_MAX_RUNS` runs at once.
-  * `qira-core fork RUN CLNUM [--reg NAME=VALUE] [--mem ADDR=HEX]` re-runs trace RUN up to CLNUM
-    (the program's syscalls are answered from the trace), applies the edits and runs on live. A
-    guest `fork()` gets its own trace.
-  * `qira-core serve [BINARY] [--host H] [--port N] [--trace-dir DIR] [--static]` serves the
-    traces in the trace dir with the new server: the legacy web UI at `http://HOST:PORT/`
-    (through a Socket.IO adapter), the REST API under `/api/v1` (interactive docs at
-    `/api/v1/docs`) and live data on the WebSocket `/api/v1/ws`. Runs and forks can be started
-    from the API (`POST /api/v1/runs`, `POST /api/v1/traces/{fork}/fork`).
-  * `qira-core info BINARY` identifies a binary (ELF, PE, Mach-O); `qira-core show BINARY RUN`
-    summarises a trace.
-  * `qira-core config show [--json]` prints the effective settings and where each value came
-    from (option, environment, `.env` or default).
-  * `qira-core clean [--yes]` empties the trace dir and the static cache and truncates the asm
-    file; the directories themselves are kept (they can be mount points). It replaces the legacy
-    `--flush-cache`.
+* `qira run BINARY [ARGS]` (or just `qira BINARY [ARGS]`) traces BINARY as run 0, with its
+  stdin and stdout on your terminal, and serves the web UI at `http://127.0.0.1:3002/` until
+  Ctrl-C; the UI stays up after the program exits. It empties the trace dir first
+  (`--keep-runs` keeps it). Options: `-s/--server` (trace BINARY once per connection to the
+  socat port, 4000: `nc 127.0.0.1 4000`; forks wait on port 4001), `--gate-trace ADDR` (trace
+  nothing until ADDR runs), `-t/--trace-libraries`, `-S/--static`, `--no-run` (only serve what
+  is there), `--host`, `--port`, `--socat-port`, `--trace-dir`, `--env NAME=VALUE`. The legacy
+  names `--web-port`, `--no-delete-runs` and `--tracelibraries` still work. If a QIRA already
+  listens on the port, `qira BINARY` only traces into the shared trace dir and the running
+  server shows the new trace.
+* `qira serve [BINARY] [--host H] [--port N] [--trace-dir DIR] [--static]` serves the traces
+  already in the trace dir.
+* Both serve the same server: the legacy web UI at `/` (through a Socket.IO adapter), the REST
+  API under `/api/v1` (interactive docs at `/api/v1/docs`; runs and forks:
+  `POST /api/v1/runs`, `POST /api/v1/traces/{fork}/fork`) and live data on the WebSocket
+  `/api/v1/ws`.
+* `qira trace BINARY [ARGS]` records a trace (and `<id>.meta.json`) without a server;
+  `--trace-dir`, `--asm`, `--env NAME=VALUE`. `qira trace --server [--socat-port N] BINARY` is
+  the socat loop without the UI.
+* `qira fork RUN CLNUM [--reg NAME=VALUE] [--mem ADDR=HEX]` re-runs trace RUN up to CLNUM (the
+  program's syscalls are answered from the trace), applies the edits and runs on live. A guest
+  `fork()` gets its own trace.
+* `qira info BINARY` identifies a binary (ELF, PE, Mach-O); `qira show BINARY RUN` summarises a
+  trace.
+* `qira config show [--json]` prints the effective settings and where each value came from
+  (option, environment, `.env` or default).
+* `qira clean [--yes]` empties the trace dir and the static cache and truncates the asm file; the
+  directories themselves are kept (they can be mount points). It replaces the legacy
+  `--flush-cache`.
+
+The legacy launcher is still there for comparisons only, as `python -m qira.legacy.qira`.
 
 A trace of a multithreaded program records which thread ran each instruction and when threads
 started and exited (`<id>_tidmap`, `<id>_threads.jsonl`); `qira.core` can follow one thread. The
 legacy UI shows the process view only. The Python API is documented in [docs/api.md](docs/api.md)
 (built with Zensical: `uv run --group docs zensical build --strict`).
 
-Settings (`QIRA_*` environment variables, usually set in `.env`; see `.env.example`). `qira-core`
-reads `./.env` itself (`qira-core --env-file PATH` for another file); a command-line option beats
+Settings (`QIRA_*` environment variables, usually set in `.env`; see `.env.example`). `qira`
+reads `./.env` itself (`qira --env-file PATH` for another file); a command-line option beats
 the environment, which beats `.env`, which beats the default:
 
 * `QIRA_TRACE_DIR` (default `/tmp/qira_logs/`), `QIRA_ASM_FILE` (`/tmp/qira_asm`): where traces
@@ -119,8 +127,7 @@ the environment, which beats `.env`, which beats the default:
   are found. By default a checkout uses its own `tracers/` (the Meson `build/` output) and an
   installed copy `${XDG_DATA_HOME:-~/.local/share}/qira/tracers/`; `qemu-<arch>` on `PATH` is used
   otherwise.
-* `QIRA_TRACE_LIBRARIES=1`: `qira-core` also traces shared-library code (`./qira` uses
-  `--tracelibraries`).
+* `QIRA_TRACE_LIBRARIES=1`: also trace shared-library code (`qira run -t`).
 * `QIRA_TRACE_ENV`: a traced program gets only the system's variables (`PATH`, `HOME`, `USER`,
   `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), because its environment is stored in the trace;
   list more variable names here (comma-separated) to pass them through.
@@ -236,7 +243,7 @@ u -- make undefined at iaddr
 ## Windows
 
 Windows binaries are currently **view-only**: QIRA can display a trace captured elsewhere (e.g.
-`tests_manual/windows/`), and `qira-core info` identifies a PE file, but it cannot record one yet.
+`tests_manual/windows/`), and `qira info` identifies a PE file, but it cannot record one yet.
 Tracing Windows binaries under Wine inside the QEMU plugin (Tasks 17 and 24, starting with a
 go/no-go spike) is deferred until QIRA on Linux is complete, and a Windows-native tracer
 (DynamoRIO) is planned for Stage 5 (see [UPGRADE.md](UPGRADE.md)). The old Python 2.7 `install.bat` path is gone.

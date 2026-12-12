@@ -42,12 +42,16 @@ deferred.
 
 ---
 
-## Status, open issues and assumptions (updated 2026-12-11)
+## Status, open issues and assumptions (updated 2026-12-12)
 
 ### Done so far
 
-All merged into `develop` (`chore/docs-update` on 2026-12-11) except Task 18, which is on
-`feature/server-config-cli`. Details and verification are in the task reports.
+All merged into `develop` (`chore/docs-update` on 2026-12-11) except the Stage 2 server tasks.
+Task 18 is on `feature/server-config-cli`; Tasks 22, 19, 27, 20, 21 and 28 are **stacked
+branches** (the user's choice of 2026-12-12 for doing them in one session), each branched from
+the one before: `feature/server-socat` → `feature/server-rest` → `feature/server-rest-actions` →
+`feature/server-ws` → `feature/server-socketio-adapter` → `feature/server-cutover`. Merge them in
+that order. Details and verification are in the task reports.
 
 | What | Branch | Result |
 |------|--------|--------|
@@ -83,18 +87,21 @@ All merged into `develop` (`chore/docs-update` on 2026-12-11) except Task 18, wh
 | Task 27: REST API, actions (Stage 2) | `feature/server-rest-actions` | `POST/GET /runs`, `POST /runs/{id}/kill`, `POST /traces/{fork}/fork` (legacy `pending` edits, `registers`/`memory`, stdin `empty`/`pipe`/`fork_port`), `DELETE /traces/{fork}`, `navigate`, `slice`, `analysis`, and the `/static/*` endpoints (only with `QIRA_WITH_STATIC`; Graphviz in a temp dir, 503 without it). Services in `server/actions.py` and `server/static.py`; the app owns a `RunManager` and, for `--server`, the socat server. Graphviz is not installed on the host (`sudo apt-get install graphviz`). [Report](docs/tasks/27-server-rest-actions.md). |
 | Task 20: WebSocket (Stage 2) | `feature/server-ws` | `/api/v1/ws`: pydantic discriminated-union envelopes both ways (`subscribe`/`unsubscribe`/`run.stdin`; `trace.added/removed/updated`, `strace.append`, `timeline.updated`, `analysis.ready`, `pmaps.updated`, `thread.spawned/exited`, `run.started/stdout/exited`, `error`); `Hub` (per-client queues, follows every run through `RunManager.add_listener`); `TraceWatcher` lifespan task replaces `mwpoll`. **Fixed a SIGBUS:** finished logs were rewritten in place under qiradb's memory map; now `log.replace_file` (atomic rename) and the server reopens a replaced log. [Report](docs/tasks/20-server-ws.md). |
 | Task 21: Socket.IO adapter (Stage 2) | `feature/server-socketio-adapter` | `server/legacy_socketio.py`: python-socketio ASGI in front of FastAPI, namespace `/qira`, a handler for every event `web/` emits (plus `forkat`/`doslice`/`doanalysis`; `navigateiaddr` is a no-op notification) on the shared services; legacy pushes from the hub; `/hasstatic`, `/gettagsa`, `/gettagss`, `/dot`; `web/` through a `StaticFiles` subclass that keeps the legacy module wrapping. `create_asgi_app`, `qira-core serve`. `test_ui.py` passes against it (synthetic and live plugin trace). Names/tags need only a program, as in legacy. [Report](docs/tasks/21-server-socketio-adapter.md). |
+| Task 28: `qira` cut-over (Stage 2) | `feature/server-cutover` | One click CLI `qira` (`run`, `serve`, `trace`, `fork`, `info`, `show`, `clean`, `config`; `qira-core` an alias until Task 6). `qira run BINARY` (or `qira BINARY`, via `QiraGroup`) empties the trace dir unless `--keep-runs`, serves the full app with uvicorn and traces run 0 on the terminal, or with `--server` per socat connection; `--gate-trace` reaches the plugin (`gate=`, recorded in meta.json); the legacy option names are aliases; with a server already on the port it only traces into the shared dir. `python -m qira` is the new CLI; the legacy launcher is only `python -m qira.legacy.qira`. Nothing under `src/qira` imports `qira.legacy`. [Report](docs/tasks/28-server-cutover.md). |
 | Dependabot | `chore/dependabot` | `.github/dependabot.yml`: weekly version-update PRs against `develop` for uv (the workspace `uv.lock`), docker (`docker/`), github-actions and pre-commit. GitHub reads it from the default branch, so it takes effect once merged into `master`. |
 | Minimal trace environment | `feature/trace-env` | The user's decision on the Task 15 question: a traced program gets only the system's variables (`core/tracers/guest_env.py`: `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`, …), plus the names in `QIRA_TRACE_ENV` and `qira-core trace --env NAME=VALUE`, so shell secrets never reach `meta.json` or `_env` (A10). [Task 15 report, question 1](docs/tasks/15-tracer-fork.md#open-questions-for-the-user). |
 | Cleanup and docs | `chore/docs-update` | Dropped the orphan PhantomJS script `tests/load_page.js` and the unused `plugin_so` fixture; fixed stale notes in `.env.example`, `qiradb/README.md` and the golden-fixture README; docstrings in `src/qira` at 100% (interrogate) and one API reference page per package (`docs/api.md` → `docs/reference/*.md`). The user approved the docstring gates (interrogate `fail-under` 95, ruff `D` with the google convention for `src/`, in CI and pre-commit) and the move from mkdocs-material to **Zensical** (`zensical.toml`; `uv run --group docs zensical build --strict`), which fixes I15. |
 
-Tests: `uv run --env-file .env pytest -q` → **350
-passed** (`tests/` and `qiradb/tests/`; 1 `ui`). Build the plugin in the devenv shell with
+Tests: `uv run --env-file .env pytest -q` → **515
+passed** (`tests/` and `qiradb/tests/`; 4 `ui`) on `feature/server-cutover`. Build the plugin in the devenv shell with
 `meson setup tracers/qemu-plugin/build tracers/qemu-plugin && meson compile -C tracers/qemu-plugin/build`.
-`./qira` traces live with the plugin on every arch that has a layout (i386, x86_64, arm, aarch64,
-mips, mipsel, ppc, riscv64; Task 12), but forking through its server does not work. The new core traces with
-`qira-core trace BINARY`, forks with `qira-core fork RUN CLNUM`, identifies and inspects with
-`qira-core info`/`show`, shows its settings with `qira-core config show`, and opens a trace for queries and analyses (including per-thread ones)
-through `qira.core` (`Program`/`Trace`).
+`./qira run BINARY` (or `./qira BINARY`) runs on the new stack (Task 28): it traces with the plugin
+on every arch that has a layout (i386, x86_64, arm, aarch64, mips, mipsel, ppc, riscv64; Task 12)
+and serves the legacy UI through the Socket.IO adapter, the REST API (`/api/v1`, OpenAPI) and the
+WebSocket (`/api/v1/ws`); `--server` traces once per socat connection. Forks are made with
+`qira fork RUN CLNUM` or `POST /api/v1/traces/{fork}/fork` (the `web/` UI has no fork control,
+I16). `qira serve` serves existing traces; `qira trace`/`info`/`show`/`config`/`clean` as before.
+The legacy launcher is only `python -m qira.legacy.qira`.
 
 ### What is next
 
@@ -110,7 +117,7 @@ Windows under Wine (Tasks 17 and 24) is deferred to the end of the queue. Next:
 1. ~~Merge `chore/docs-update` into `develop`~~ (done by the user on 2026-12-11).
 2. **Stage 2, server:** ~~Task 18 (settings + CLI package)~~ (done) → ~~22 (run manager, socat successor, the
    `interact` fixture)~~ (done) → ~~19 (REST read API)~~ (done) → ~~27 (REST actions)~~ (done) → ~~20 (WebSocket)~~ (done) → ~~21 (Socket.IO
-   adapter for `web/`) → 28 (`qira` cut-over to the new server).
+   adapter for `web/`)~~ (done) → ~~28 (`qira` cut-over to the new server)~~ (done).
 3. **Stage 2, deployment:** Task 23 (Docker compose deployment and `docs/deploy.md`; the user
    builds and runs it) → Task 29 (the interactive user-perspective test: manual procedure plus
    automated session tests) → **U1**, the user runs the interactive test on the compose stack.
@@ -269,7 +276,7 @@ removed from this list; their reports stay in `docs/tasks/`.
 | 27 | [x] Stage 2 REST API part 2: `POST /runs`, fork, delete, navigate, slice, analysis, static endpoints ([report](docs/tasks/27-server-rest-actions.md)) | `feature/server-rest-actions` | Tasks 19, 22 | — |
 | 20 | [x] Stage 2 WebSocket `/api/v1/ws`: envelope, `TraceWatcher` (replaces `mwpoll`), `run.stdin/stdout/exited` ([report](docs/tasks/20-server-ws.md)) | `feature/server-ws` | Tasks 19, 22 | — |
 | 21 | [x] Stage 2 Socket.IO adapter: every event `web/` uses, on the core; `web/` via `StaticFiles`; `qira-core serve`; `test_ui.py` against it ([report](docs/tasks/21-server-socketio-adapter.md)) | `feature/server-socketio-adapter` | Tasks 20, 27 | — |
-| 28 | [ ] Stage 2 cut-over: one click CLI (`qira run/serve/trace/fork/…`), `qira` and `./qira` on the new server, tests ported | `feature/server-cutover` | Tasks 21, 22 | — |
+| 28 | [x] Stage 2 cut-over: one click CLI (`qira run/serve/trace/fork/…`), `qira` and `./qira` on the new server, tests ported ([report](docs/tasks/28-server-cutover.md)) | `feature/server-cutover` | Tasks 21, 22 | — |
 | 23 | [ ] Stage 2 Docker deployment: runtime image serves the stack, `compose.yaml` (`qira` + `test` profile with Selenium Firefox), healthcheck, `docs/deploy.md` operating guide incl. supporting systems | `feature/server-docker` | Task 28 | Build the current images once (`docker/test.sh`, I5); after the task: build and run the stack and its `test` profile and send the output (Claude cannot run docker); open question 6 |
 | 29 | [ ] Stage 2 interactive user-perspective test: `docs/interactive-test.md` (manual procedure), automated session + UI tests over the socat path | `feature/interactive-test` | Tasks 22, 23 | — |
 | U1 | [ ] **User step:** run `docs/interactive-test.md` on the compose stack and send the filled result table; it closes Stage 2 | — | Task 29 | (the user runs it) |
@@ -329,7 +336,7 @@ are in the "Needs in `develop`" column. Run one task per session.
 8. **Stay in scope.** Do not start later parts of the staged plan (FastAPI, React, …) inside a task
    that does not plan them. (Packaging with `pyproject.toml`/uv was pulled into Task 1 on request.) If the
    work shows that part of this plan is wrong, note it in the report and update the relevant section
-   of this file (including [Status, open issues and assumptions](#status-open-issues-and-assumptions-updated-2026-12-11))
+   of this file (including [Status, open issues and assumptions](#status-open-issues-and-assumptions-updated-2026-12-12))
    in the same branch.
 9. **Sandbox.** Each command runs in its own network namespace: start a server and its client in
    the **same** command, e.g. `./qira … & SRV=$!; trap 'kill $SRV' EXIT; …`, and never leave a
@@ -920,8 +927,12 @@ Stage 3 replaces). No Python 2 code, no QEMU fork, no `qira.legacy`.
   `static2/testing.py`), `tests/testvm/` (legacy Vagrant harness) and the old `install.sh` (Task 4
   writes a new one). (`.travis.yml`, `requirements.txt` and the root `setup.py` are already gone.)
 * Tests that only test removed code (today: `tests/unit/test_qira_log.py`, `test_qira_program.py`,
-  `test_static2.py`, `tests/functional/test_qira_program_runs.py`, and whatever Task 28 marked);
-  keep fixtures that the new tests use.
+  `test_static2.py`, `tests/functional/test_qira_program_runs.py`, and, marked by Task 28 as
+  legacy-only: `tests/unit/test_cli.py` (the legacy launcher's `qira_is_running`/`--server` check;
+  `tests/unit/test_cli_run.py` covers the new one), `tests/functional/test_webserver.py` (the Flask
+  server; `tests/unit/test_server_legacy_socketio.py` covers the adapter),
+  `tests/functional/test_startup.py::test_legacy_launcher_is_still_reachable` and
+  `::test_legacy_is_under_qira_legacy`); keep fixtures that the new tests use.
 * Mentions in `README.md`, `CLAUDE.md` and this file that describe removed code as current (the
   `cleanup-steward` agent finds them).
 
