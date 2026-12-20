@@ -22,7 +22,7 @@ ARG QEMU_TARGETS=x86_64-linux-user,i386-linux-user,arm-linux-user,aarch64-linux-
 ARG SOURCE_DATE_EPOCH=1767225600
 
 # uv image: a literal tag, so Dependabot can bump it (.github/dependabot.yml)
-FROM ghcr.io/astral-sh/uv:0.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 # ---- upstream QEMU with plugins, and the QIRA plugin ---------------------------------
 FROM ${BASE} AS qemu-build
