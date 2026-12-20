@@ -520,7 +520,7 @@ wheels = [
 
 [[package]]
 name = "flask-socketio"
-version = "5.7.2"
+version = "5.7.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "blinker" },
@@ -530,9 +530,9 @@ dependencies = [
     { name = "python-socketio" },
     { name = "werkzeug" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/39/11/ee1cb9153537ffa0342eb9c3f2d393c4db8ccce0085503081080139a0db1/flask_socketio-5.7.2.tar.gz", hash = "sha256:6b2f967f24f693f2316d108b2d2125642db856b2681c12e60ded9bff1b8035e0", size = 38636, upload-time = "2026-11-02T19:42:42.829Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/28/86/def8f5d23aa62383370af4cc171566c4f5bf1f1981bbb33a39c562475f38/flask_socketio-5.7.3.tar.gz", hash = "sha256:0cc9da2eb48363acd9084a7a87343db7e7093e51a79d57c6b6d9ad99b55a22a7", size = 38824, upload-time = "2026-12-16T00:06:27.273Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/a5/26d8bf83ffa31cb884c9fe28855507cd87c2eb3131ccd9066df9ea9399ff/flask_socketio-5.7.2-py3-none-any.whl", hash = "sha256:c2b3fc4e7313f3a60ad8555526afb7221b270946a29aa7ffcda47a4521a542a2", size = 18921, upload-time = "2026-11-02T19:42:41.543Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/0f/342b197c80bdf303136dd1e8b72903c5c35c20dbf44db55929c40b78a748/flask_socketio-5.7.3-py3-none-any.whl", hash = "sha256:4b224131460ea1a37caaa2946c0ae3548bd0baeb104cf8c3860c2379e39a1be1", size = 19093, upload-time = "2026-12-16T00:06:26.106Z" },
 ]
 
 [[package]]
